@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 lava-toolkit contributors
+#
+# Caddy reverse-proxies to lava-mcp-server and gets its TLS certificate from
+# Let's Encrypt automatically -- no certbot, no renewal cron job, no manual
+# webroot dance. {$DOMAIN} and {$EMAIL} are substituted from the environment
+# by Caddy itself (see docker-compose.yml's `caddy` service `environment:`).
+#
+# Requirements for the ACME HTTP-01 challenge to succeed:
+#   - DOMAIN must be a real DNS name that already resolves to this host's
+#     public IP.
+#   - Ports 80 and 443 must be reachable from the internet (80 is needed
+#     for the initial challenge and for HTTP->HTTPS redirects; Caddy handles
+#     both automatically).
+
+{$DOMAIN} {
+	tls {$EMAIL}
+
+	# The reload endpoint should not be reachable through the public
+	# reverse proxy at all -- it's meant for operators on the Docker
+	# network / localhost only. Block it here as defense in depth on top
+	# of the server's own token check.
+	@admin path /admin/*
+	respond @admin 404
+
+	reverse_proxy lava-mcp-server:8787
+}

@@ -1,0 +1,48 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:445aec52-d27f-44ff-a264-2ee0ada5b92f",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-08-27T00:00:00Z",
+    "component": {
+      "type": "application",
+      "name": "lava-mcp-stdio-rust",
+      "version": "0.1.0",
+      "description": "LAVA MCP server, Rust, stdio + server variants"
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "serde",
+      "version": "1.0.229",
+      "purl": "pkg:cargo/serde@1.0.229",
+      "licenses": [
+        { "license": { "id": "MIT" } },
+        { "license": { "id": "Apache-2.0" } }
+      ],
+      "scope": "required",
+      "description": "Build-time dependency only; JSON (de)serialization support."
+    },
+    {
+      "type": "library",
+      "name": "serde_json",
+      "version": "1.0.151",
+      "purl": "pkg:cargo/serde_json@1.0.151",
+      "licenses": [
+        { "license": { "id": "MIT" } },
+        { "license": { "id": "Apache-2.0" } }
+      ],
+      "scope": "required",
+      "description": "Build-time dependency only; JSON parsing/serialization."
+    }
+  ],
+  "externalReferences": [
+    {
+      "type": "other",
+      "comment": "Runtime (not linked) dependency: the `curl` binary must be present on PATH. Invoked as a subprocess (execvp/std::process::Command), never linked -- see docs/architecture.md.",
+      "url": "https://curl.se/"
+    }
+  ]
+}

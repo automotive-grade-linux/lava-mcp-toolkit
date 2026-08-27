@@ -1,0 +1,20 @@
+[
+  {
+    "mcp_token": "mcpu1-REPLACE_ME",
+    "name": "MCPUser1",
+    "lava_url": "https://lava.automotivelinux.org",
+    "lava_token": "LAVAUSER1-token-REPLACE_ME"
+  },
+  {
+    "mcp_token": "mcpu2-REPLACE_ME",
+    "name": "MCPUser2",
+    "lava_url": "https://lava.automotivelinux.org",
+    "lava_token": "LAVAUSER1-token-REPLACE_ME"
+  },
+  {
+    "mcp_token": "mcpu3-REPLACE_ME",
+    "name": "MCPUser3",
+    "lava_url": "https://lava.automotivelinux.org",
+    "lava_token": "LAVAUSER2-token-REPLACE_ME"
+  }
+]

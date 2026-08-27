@@ -1,0 +1,65 @@
+# Job template: physical hardware device, TFTP + NFS-root deploy/boot.
+#
+# This is one of two supported hardware deploy patterns in this toolkit --
+# the other is NBD-root (`../job-generic-device.yaml`), used by the AGL
+# Raspberry Pi 5 reference job (`../examples/agl-raspberrypi5-nbd-snapshot.yaml`).
+# NFS-root mounts the rootfs over the network on every boot; NBD-root instead
+# copies a block device image over NBD and boots from that -- check what your
+# specific device-type template/LAVA lab actually supports before picking one.
+#
+# Hardware deploy/boot parameters vary a LOT by device type. Before filling
+# this in, fetch the real device-type template so you're not guessing:
+#   curl -s -H "Authorization: Token $LAVA_TOKEN" \
+#     https://lava.automotivelinux.org/api/v0.2/devicetypes/<DEVICE_TYPE>/ \
+#     | python3 -m json.tool
+# and/or look at a recent successful job for the same device_type via
+# lava_get_job / `lavacli jobs definition <id>` for a known-good skeleton.
+#
+# Fill in the <PLACEHOLDER> values, then submit via one of:
+#   - MCP tool:  lava_submit_job(definition=<this file's contents>)
+#   - lavacli:   lavacli jobs submit job-generic-device-tftp-nfsroot.yaml
+#   - curl:      see ../scripts/lava-submit.sh
+
+device_type: <DEVICE_TYPE>                 # e.g. raspberrypi4-64, renesas-rcar-salvator-x
+job_name: <DESCRIPTIVE_JOB_NAME>
+priority: medium
+visibility: public
+
+timeouts:
+  job:
+    minutes: 45
+  action:
+    minutes: 15
+  connection:
+    minutes: 3
+
+actions:
+  - deploy:
+      to: tftp
+      kernel:
+        url: <URL_TO_KERNEL_IMAGE>
+        type: <KERNEL_TYPE>                # e.g. zimage, image, uimage -- device-type-specific
+      nfsrootfs:
+        url: <URL_TO_ROOTFS_TARBALL>
+        compression: gz
+      dtb:
+        url: <URL_TO_DEVICE_TREE_BLOB>
+
+  - boot:
+      method: u-boot                        # device-type-specific: u-boot, uefi-menu, grub, ...
+      commands: nfs                         # or a named command set from the device-type template
+      prompts:
+        - "root@<HOSTNAME_PROMPT>:~#"       # must match the DUT's real shell prompt
+      timeout:
+        minutes: 5
+
+  - test:
+      timeout:
+        minutes: 20
+      definitions:
+        - repository: https://gerrit.automotivelinux.org/gerrit/src/qa-testdefinitions
+          from: git
+          path: <PATH_TO_TESTDEF_YAML_IN_REPO>
+          name: <TEST_STEP_NAME>
+          params:
+            SUITE_ARG: "--default"

@@ -1,0 +1,183 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 lava-toolkit contributors
+#
+# Runs on every pull request and every push to main. This workflow only
+# reports status -- it does not merge anything and cannot bypass review.
+# The actual "wait for human approval before merge" behavior comes from
+# GitHub branch protection on `main` (Settings -> Branches -> add rule):
+#   - "Require a pull request before merging", with >=1 required approving
+#     review (see .github/CODEOWNERS for who).
+#   - "Require status checks to pass before merging", with the `ci-summary`
+#     job below selected as the required check.
+# See docs/ci-cd.md for the exact settings and a script that applies them
+# via the `gh` CLI.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: stdio
+        working-directory: go/stdio
+        run: |
+          go vet ./...
+          go build ./...
+          go test ./... -v
+      - name: server
+        working-directory: go/server
+        run: |
+          go vet ./...
+          go build ./...
+          go test ./... -v
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: stdio
+        working-directory: python/stdio
+        run: |
+          python3 -m py_compile *.py
+          python3 -m unittest discover -v
+      - name: server
+        working-directory: python/server
+        run: |
+          python3 -m py_compile *.py
+          python3 -m unittest discover -v
+
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: stdio
+        working-directory: rust/stdio
+        run: |
+          cargo build --release
+          cargo test
+      - name: server
+        working-directory: rust/server
+        run: |
+          cargo build --release
+          cargo test
+
+  cpp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install nlohmann-json
+        run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev
+      - name: stdio
+        working-directory: cpp/stdio
+        run: |
+          make
+          make test
+      - name: server
+        working-directory: cpp/server
+        run: |
+          make
+          make test
+
+  docker-and-caddy-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config
+        env:
+          RELOAD_TOKEN: ci-placeholder-token
+          DOMAIN: ci.example.org
+          EMAIL: ci@example.org
+        run: docker compose config
+      - name: validate Caddyfile
+        env:
+          DOMAIN: ci.example.org
+          EMAIL: ci@example.org
+        run: |
+          docker run --rm \
+            -e DOMAIN -e EMAIL \
+            -v "$PWD/deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+  licensing-and-templates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: SPDX headers present on every source file
+        run: python3 scripts/add-spdx-headers.py --check
+      - name: pip install pyyaml
+        run: pip install pyyaml --break-system-packages
+      - name: job/test-definition templates parse, no duplicate keys
+        run: |
+          python3 - <<'PYEOF'
+          import glob, sys
+          import yaml
+
+          class DupCheckLoader(yaml.SafeLoader):
+              pass
+
+          def construct_mapping(loader, node, deep=False):
+              mapping = {}
+              for key_node, value_node in node.value:
+                  key = loader.construct_object(key_node, deep=deep)
+                  if key in mapping:
+                      raise ValueError(f"duplicate key: {key!r}")
+                  mapping[key] = loader.construct_object(value_node, deep=deep)
+              return mapping
+
+          DupCheckLoader.add_constructor(
+              yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_mapping
+          )
+
+          failed = False
+          for f in sorted(glob.glob("templates/**/*.yaml", recursive=True)):
+              try:
+                  yaml.load(open(f), Loader=DupCheckLoader)
+                  print(f"OK: {f}")
+              except Exception as e:
+                  print(f"FAIL: {f}: {e}")
+                  failed = True
+          sys.exit(1 if failed else 0)
+          PYEOF
+      - name: SBOM files are valid JSON
+        run: |
+          for f in sbom/*.cdx.json; do
+            python3 -c "import json,sys; json.load(open('$f')); print('OK: $f')"
+          done
+
+  # Single job branch protection can require as "the" status check, so
+  # adding/removing/renaming the jobs above never requires touching the
+  # branch protection settings.
+  ci-summary:
+    if: always()
+    needs: [go, python, rust, cpp, docker-and-caddy-config, licensing-and-templates]
+    runs-on: ubuntu-latest
+    steps:
+      - name: fail if any dependency failed
+        run: |
+          echo "${{ toJSON(needs) }}"
+          if [ "${{ contains(needs.*.result, 'failure') }}" = "true" ]; then
+            echo "One or more CI jobs failed."
+            exit 1
+          fi
+          echo "All CI jobs passed."

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 lava-toolkit contributors
+
+[package]
+name = "lava-mcp-stdio"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde_json = "1"
+
+[[bin]]
+name = "lava-mcp-stdio"
+path = "src/main.rs"

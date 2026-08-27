@@ -1,0 +1,174 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 lava-toolkit contributors
+#
+# Triggered by pushing a tag matching v*.*.* (semantic version). See
+# docs/ci-cd.md for the full explanation of the tag-based release flow and
+# how the "release" environment below provides the human-approval gate.
+#
+# Flow:
+#   1. build-*        compile/package every language's artifacts. Nothing
+#                      is published anywhere yet -- these are just
+#                      workflow-run artifacts, visible only inside the
+#                      Actions run, not to the public.
+#   2. package        collect everything into one set of release files +
+#                      checksums.
+#   3. publish-*       target `environment: release`. If that environment
+#                      has required reviewers configured (Settings ->
+#                      Environments -> release -> required reviewers), the
+#                      workflow PAUSES here and a reviewer must click
+#                      "Review deployments" -> Approve in the Actions UI
+#                      before these jobs run at all. This is the gate.
+#                      Only after approval: a GitHub Release is created and
+#                      the Docker image is pushed to GHCR.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release (must already exist), e.g. v0.2.0"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - run: |
+          mkdir -p dist
+          ( cd go/stdio  && go build -o ../../dist/lava-mcp-stdio-go-linux-amd64  . )
+          ( cd go/server && go build -o ../../dist/lava-mcp-server-go-linux-amd64 . )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-go
+          path: dist/
+
+  build-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          mkdir -p dist
+          ( cd rust/stdio  && cargo build --release )
+          ( cd rust/server && cargo build --release )
+          cp rust/stdio/target/release/lava-mcp-stdio   dist/lava-mcp-stdio-rust-linux-amd64
+          cp rust/server/target/release/lava-mcp-server dist/lava-mcp-server-rust-linux-amd64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-rust
+          path: dist/
+
+  build-cpp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev
+      - run: |
+          mkdir -p dist
+          ( cd cpp/stdio  && make )
+          ( cd cpp/server && make )
+          cp cpp/stdio/lava-mcp-stdio    dist/lava-mcp-stdio-cpp-linux-amd64
+          cp cpp/server/lava-mcp-server  dist/lava-mcp-server-cpp-linux-amd64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-cpp
+          path: dist/
+
+  package:
+    needs: [build-go, build-rust, build-cpp]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: add source-only assets (Python has no binary to build)
+        run: |
+          tar -czf dist/lava-mcp-stdio-python.tar.gz  -C python/stdio  .
+          tar -czf dist/lava-mcp-server-python.tar.gz -C python/server .
+      - name: checksums + SBOM alongside the release
+        run: |
+          cp sbom/*.cdx.json dist/
+          ( cd dist && sha256sum * > SHA256SUMS.txt )
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/
+
+  # --- everything below this line requires human approval ---
+  # (both jobs target the `release` environment; one approval per run
+  # unblocks all jobs targeting that same environment)
+
+  publish-github-release:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: dist
+      - name: create/update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: dist/*
+          fail_on_unmatched_files: true
+
+  publish-docker-image:
+    needs: package
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}/lava-mcp-server
+          tags: |
+            type=match,pattern=v(.*),group=1
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./rust/server
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}

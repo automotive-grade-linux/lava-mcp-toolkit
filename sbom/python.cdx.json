@@ -1,0 +1,16 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:6abe14fe-bd72-4f69-8d5e-a06d223d9201",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-08-27T00:00:00Z",
+    "component": {
+      "type": "application",
+      "name": "lava-mcp-stdio-python",
+      "version": "0.1.0",
+      "description": "LAVA MCP server, Python, stdio + server variants"
+    }
+  },
+  "components": []
+}

@@ -1,0 +1,25 @@
+# Example ~/.config/lavacli.yaml -- lavacli's own config file, a YAML
+# dictionary keyed by identity name. lavacli reads this itself; nothing in
+# this toolkit parses it. See: https://docs.lavasoftware.org/lavacli/configuration.html
+#
+# Populate it either by hand-editing a copy of this file, or via:
+#   lavacli identities add --token <TOKEN> --uri https://lava.automotivelinux.org/RPC2 \
+#       --username <USERNAME> agl
+#
+# Note: lavacli talks XML-RPC (the /RPC2 endpoint), not the REST API used
+# elsewhere in this toolkit -- both are documented in ../lava-skill.md.
+
+default:
+  uri: https://lava.automotivelinux.org/RPC2
+
+agl:
+  uri: https://lava.automotivelinux.org/RPC2
+  username: <YOUR_USERNAME>
+  token: <YOUR_TOKEN>
+
+# A second identity for a different LAVA instance or account, selected via
+# `lavacli -i staging ...`:
+staging:
+  uri: https://staging.lava.example.org/RPC2
+  username: <YOUR_USERNAME>
+  token: <YOUR_STAGING_TOKEN>

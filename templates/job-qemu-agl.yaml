@@ -1,0 +1,93 @@
+# Job template: QEMU device running an AGL image.
+#
+# LAVA's QEMU deploy uses `to: tmpfs` plus the `lava-xnbd` protocol to
+# coordinate the image transfer even though this isn't an NBD-root boot in
+# the hardware sense -- contrast with ../job-generic-device.yaml, which uses
+# `to: nbd` for a *true* NBD-root boot on real hardware. Genericized from
+# ../examples/agl-qemuarm64-flutter-snapshot.yaml (a verbatim known-good
+# job) -- see that file for the full original including additional
+# qa-testdefinitions test-suite stages.
+#
+# Fill in the <PLACEHOLDER> values, then submit via one of:
+#   - MCP tool:  lava_submit_job(definition=<this file's contents>)
+#   - lavacli:   lavacli jobs submit job-qemu-agl.yaml
+#   - curl:      see ../scripts/lava-submit.sh
+
+device_type: qemu
+job_name: <DESCRIPTIVE_JOB_NAME>           # e.g. AGL-snapshot-master-latest-arm64-flutter
+priority: medium                           # low | medium | high
+visibility: public                         # public | personal | group
+
+timeouts:
+  job:
+    minutes: 150
+  action:
+    minutes: 30
+  connection:
+    minutes: 150
+  connections:
+    lava-test-shell:
+      minutes: 15
+
+# All QEMU invocation parameters live in one `context:` block -- do not
+# split this across two `context:` keys, YAML mappings can't have duplicate
+# keys and most parsers will silently keep only the last one, dropping
+# everything in the first (a real bug found and fixed while writing this
+# template).
+context:
+    extra_kernel_args: <EXTRA_KERNEL_ARGS>          # e.g. systemd.mask=systemd-network-generator.service
+    no_kvm: false
+    arch: <ARCH>                                     # e.g. aarch64
+    cpu: <CPU_MODEL>                                 # e.g. cortex-a57
+    machine: virt
+    memory: 4096
+    model: model=virtio
+    guestfs_interface: virtio
+    extra_options: ["<EXTRA_QEMU_ARGS>"]              # audio/GPU/USB/VNC devices etc, one shell-quoted string
+
+actions:
+- deploy:
+    timeout:
+      minutes: 90
+    to: tmpfs
+    os: oe
+    failure_retry: 2
+    protocols:
+      lava-xnbd:
+      - action: nbd-deploy
+        request: set_port
+    images:
+        kernel:
+           image_arg: '-kernel {kernel} -append "console=ttyAMA0,115200 root=/dev/vda verbose mem=4096M systemd.log_color=false "'
+           url: <URL_TO_KERNEL_IMAGE>
+        rootvd:
+           image_arg: '-drive format=raw,file={rootvd}'
+           url: <URL_TO_ROOTFS_IMAGE>
+           compression: xz
+
+- boot:
+    timeout:
+      minutes: 20
+    method: qemu
+    prompts:
+      - "<HOSTNAME_PROMPT_1>"                 # e.g. "root@qemuarm64:~"
+      - "<HOSTNAME_PROMPT_2>"                 # e.g. "qemuarm64:~#"
+      - '/ #'
+    auto_login:
+      login_prompt: "login:"
+      username: root
+    media: tmpfs
+    transfer_overlay:
+      download_command: wget
+      unpack_command: tar -C / -xvpf
+
+- test:
+    timeout:
+      minutes: 15
+    definitions:
+      - repository: https://gerrit.automotivelinux.org/gerrit/src/qa-testdefinitions
+        from: git
+        path: <PATH_TO_TESTDEF_YAML_IN_REPO>
+        name: <TEST_STEP_NAME>
+        params:
+          SUITE_ARG: "--default"

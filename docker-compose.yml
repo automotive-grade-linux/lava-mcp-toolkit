@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 lava-toolkit contributors
+#
+# Quick start:
+#   cp .env.example .env                          # edit RELOAD_TOKEN (and DOMAIN/EMAIL for TLS)
+#   cp config/users.example.json config/users.json # fill in real tokens, chmod 600
+#   docker compose up -d                            # plain HTTP on 127.0.0.1:8787
+#   docker compose --profile tls up -d               # also brings up automatic-HTTPS Caddy
+#
+# Add a user later, no restart needed:
+#   edit config/users.json, then:
+#   curl -X POST -H "Authorization: Bearer $RELOAD_TOKEN" http://127.0.0.1:8787/admin/reload
+#
+# Full walkthrough: docs/docker.md
+
+services:
+  lava-mcp-server:
+    build:
+      context: ./rust/server
+    image: lava-mcp-server:local
+    restart: unless-stopped
+    environment:
+      LAVA_MCP_USERS_FILE: /config/users.json
+      LAVA_MCP_ADDR: 0.0.0.0:8787
+      LAVA_MCP_RELOAD_TOKEN: ${RELOAD_TOKEN:?set RELOAD_TOKEN in .env}
+    volumes:
+      # Read-only from the container's point of view: the server only ever
+      # reads this file (on startup and on /admin/reload). Edit it on the
+      # host; there's nothing for the container to write back.
+      - ./config:/config:ro
+    # Published on loopback only by default. When the `tls` profile is
+    # active, Caddy reaches this service over the internal Docker network
+    # by name (lava-mcp-server:8787) -- it does not need this published
+    # port at all, but leaving it on 127.0.0.1 is still useful for local
+    # debugging (curl http://127.0.0.1:8787/healthz) and doesn't expose
+    # anything to the network.
+    ports:
+      - "127.0.0.1:8787:8787"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8787/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # Optional automatic-HTTPS reverse proxy. Only started with:
+  #   docker compose --profile tls up -d
+  # See docs/docker.md for why Caddy (not nginx+certbot) was chosen, and
+  # what DNS/firewall prerequisites the ACME challenge needs.
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["tls"]
+    restart: unless-stopped
+    depends_on:
+      - lava-mcp-server
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env when using the tls profile}
+      EMAIL: ${EMAIL:?set EMAIL in .env when using the tls profile}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,69 @@
+# Changelog
+
+All notable changes to this project are documented here. Format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+- `.github/workflows/ci.yml`: PR/push CI running every language's build +
+  test suite, plus Docker/Caddy config validation, SPDX header checks, and
+  template YAML validation.
+- `.github/workflows/release.yml`: tag-triggered (`v*.*.*`) release
+  pipeline that builds artifacts for all four languages, then gates actual
+  publication (GitHub Release + GHCR image push) behind a required-human-
+  reviewer GitHub Environment. See `docs/ci-cd.md` for the full explanation.
+- `.github/CODEOWNERS`, `.github/pull_request_template.md`.
+- `scripts/github-setup.sh`: one-time `gh`-CLI automation of the branch
+  protection + environment settings the workflows above rely on.
+- `--check` mode on `scripts/add-spdx-headers.py` (report-only, used by CI).
+- `templates/job-generic-device.yaml` reworked to a true NBD-root boot
+  pattern (`to: nbd`, `nbdroot`, `boot.commands: nbd`), genericized from a
+  real working AGL Raspberry Pi 5 job. The previous TFTP+NFS-root content
+  moved to `templates/job-generic-device-tftp-nfsroot.yaml` as the explicit
+  alternative. `templates/job-qemu-agl.yaml` reworked to the real
+  `tmpfs`+`lava-xnbd` deploy pattern. `templates/examples/` added with two
+  verbatim known-good reference jobs (one bug found and fixed while
+  preparing these: a job with two duplicate top-level `context:` keys,
+  which YAML forbids and most parsers silently mis-handle by keeping only
+  the last one).
+- `deploy/caddy/Caddyfile` (moved from the repo root, where it didn't
+  belong next to `LICENSE`/`README.md`).
+
+## [0.1.0] - 2026-08-27
+
+### Added
+- Four language implementations (Go, Python, Rust, C++) of an MCP server
+  exposing LAVA REST API access as tools, each with a `stdio` (single
+  LAVA identity, local process) and `server` (multi-tenant HTTP, N MCP
+  tokens → M LAVA identities via `users.json`) variant.
+- `lava-skill.md`: LAVA API reference covering REST/XML-RPC surface, job
+  definition and test-shell-definition authoring, and three access methods
+  (MCP tool, `lavacli`, direct `curl`).
+- `templates/`: ready-to-fill job and test-definition YAML templates.
+- `scripts/`: `lava-env.sh` (token resolution from env or file),
+  `lava-submit.sh`, `lava-poll.sh`, `lavacli.yaml.example`.
+- `docs/`: architecture, deployment, testing, security, troubleshooting,
+  licensing, and CRA-compliance notes.
+- 152 automated tests across the four language implementations, each
+  including at least one real socket/HTTP integration test (see
+  `docs/testing.md`).
+- Hot-reload support in `rust/server` via `POST /admin/reload`
+  (disabled unless `LAVA_MCP_RELOAD_TOKEN` is set; a bad edit to
+  `users.json` fails the reload without dropping the previous mapping or
+  crashing the process).
+- `docker-compose.yml` for `rust/server`, with an optional `tls` profile
+  that adds a Caddy reverse proxy with automatic Let's Encrypt HTTPS.
+- `LICENSE` (Apache-2.0), `NOTICE`, `SPDX-License-Identifier` headers across
+  all source files, `sbom/` (CycloneDX JSON per language), `SECURITY.md`,
+  `CONTRIBUTING.md`.
+
+### Known limitations (tracked, not bugs)
+- No hot-reload endpoint yet for the Go/Python/C++ `server` variants (only
+  Rust, since that's the one wired to `docker-compose.yml`) — see
+  `docs/architecture.md` if you want to port the pattern.
+- Rust/C++ `server` variants: no HTTP keep-alive/pipelining, one thread per
+  connection.
+- No hot-reload of the reload token itself, or of `LAVA_MCP_ADDR` — those
+  still require a restart.

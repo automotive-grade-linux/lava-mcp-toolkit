@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 lava-toolkit contributors
+#
+# Combined with branch protection's "Require review from Code Owners" on
+# `main` (see docs/ci-cd.md), this determines who GitHub asks for review on
+# a PR touching a given path. Replace the placeholder below with real
+# GitHub usernames/teams before enabling that branch protection rule --
+# CODEOWNERS with no valid owner for a path is silently ignored by GitHub,
+# not an error, so it's easy to think this is enforcing something it isn't.
+
+* @YOUR_GITHUB_USERNAME_HERE

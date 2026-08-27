@@ -1,0 +1,97 @@
+# Job template: physical hardware device, NBD-root deploy/boot.
+#
+# This is the deploy method used by AGL's own Raspberry Pi 5 CI jobs (see
+# ../examples/agl-raspberrypi5-nbd-snapshot.yaml for the verbatim known-good
+# job this was genericized from): the kernel/initrd boot over the network,
+# then the actual rootfs image is served to the device over NBD
+# (Network Block Device) and mounted as the real root filesystem -- distinct
+# from NFS-root (../job-generic-device-tftp-nfsroot.yaml), which mounts the
+# rootfs over NFS instead. Check which one your device-type template/LAVA
+# lab actually supports before picking one; both are common for AGL boards.
+#
+# Hardware deploy/boot parameters vary a LOT by device type. Before filling
+# this in, fetch the real device-type template so you're not guessing:
+#   curl -s -H "Authorization: Token $LAVA_TOKEN" \
+#     https://lava.automotivelinux.org/api/v0.2/devicetypes/<DEVICE_TYPE>/ \
+#     | python3 -m json.tool
+# and/or look at a recent successful job for the same device_type via
+# lava_get_job / `lavacli jobs definition <id>` for a known-good skeleton.
+#
+# Fill in the <PLACEHOLDER> values, then submit via one of:
+#   - MCP tool:  lava_submit_job(definition=<this file's contents>)
+#   - lavacli:   lavacli jobs submit job-generic-device.yaml
+#   - curl:      see ../scripts/lava-submit.sh
+
+device_type: <DEVICE_TYPE>                 # e.g. bcm2712-rpi-5-b
+job_name: <DESCRIPTIVE_JOB_NAME>
+priority: medium
+visibility: public
+
+context:
+  extra_kernel_args: <EXTRA_KERNEL_ARGS>   # optional; omit the whole `context:` block if not needed
+
+timeouts:
+  job:
+    minutes: 30
+  action:
+    minutes: 15
+  actions:
+    power-off:
+      seconds: 30
+
+# Required for the NBD transfer itself -- LAVA picks an available port on
+# the dispatcher automatically.
+protocols:
+  lava-xnbd:
+    port: auto
+
+actions:
+  - deploy:
+      timeout:
+        minutes: 15
+      to: nbd
+      protocols:
+        lava-xnbd:
+          - action: nbd-deploy
+            request: set_port
+      kernel:
+        url: <URL_TO_KERNEL_IMAGE>
+        type: image                          # device-type-specific: image, zimage, uimage, ...
+      initrd:
+        url: <URL_TO_NETBOOT_INITRAMFS>       # the netboot/initramfs image, NOT the final rootfs
+        compression: gz
+      nbdroot:
+        url: <URL_TO_ROOTFS_IMAGE>            # this is the actual rootfs, served over NBD
+        compression: xz
+      dtb:
+        url: <URL_TO_DEVICE_TREE_BLOB>
+      os: oe
+      postprocess:
+        steps:
+          - export
+
+  - boot:
+      timeout:
+        minutes: 20
+      method: minimal                        # device-type-specific; "minimal" is common for NBD-root
+      commands: nbd
+      prompts:
+        - "<HOSTNAME_PROMPT>:~#"              # must match the DUT's real shell prompt
+        - '/ #'
+      auto_login:
+        login_prompt: "login:"
+        username: root
+      transfer_overlay:
+        download_command: wget
+        unpack_command: tar -C / -xvpf
+
+  - test:
+      timeout:
+        minutes: 20
+      definitions:
+        - repository: https://gerrit.automotivelinux.org/gerrit/src/qa-testdefinitions
+          from: git
+          path: <PATH_TO_TESTDEF_YAML_IN_REPO>
+          name: <TEST_STEP_NAME>
+          params:
+            SUITE_ARG: "--default"

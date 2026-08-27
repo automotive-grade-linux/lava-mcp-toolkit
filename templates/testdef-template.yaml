@@ -1,0 +1,41 @@
+# Test shell definition template (NOT a job definition -- this file gets
+# checked into qa-testdefinitions and referenced from a job's `test.definitions[].path`).
+#
+# Convention in AGL's qa-testdefinitions repo: one subdirectory per test
+# category, containing this YAML wrapper plus a same-named .sh script that
+# holds the real logic. Each `run.steps` entry must be exactly one shell
+# line -- put anything more complex in the .sh script.
+#
+# See ../lava-skill.md "Writing a test shell definition" for the full rules.
+
+metadata:
+  format: "Lava-Test Test Definition 1.0"    # mandatory, literal string, do not change
+  name: <TEST_NAME>                           # mandatory, e.g. agl-healthcheck
+  description: "<ONE_LINE_DESCRIPTION>"       # mandatory
+  os:
+    - oe
+  scope:
+    - functional
+  devices:
+    - <DEVICE_TYPE_1>
+    - <DEVICE_TYPE_2>
+  environment:
+    - lava-test-shell
+
+params:
+  SUITE_ARG: "--default"     # optional; becomes a shell env var available in run.steps
+
+run:
+  steps:
+    - "cd <TEST_SUBDIR_IN_REPO>"
+    - "./<TEST_NAME>.sh $SUITE_ARG"
+    # Record additional named sub-results explicitly rather than relying only
+    # on the parse.pattern regex below:
+    - "lava-test-case <sub_case_name> --shell <command_that_returns_nonzero_on_failure>"
+
+# Optional: auto-classify plain stdout lines of the form
+#   some-case-name : PASS
+#   some-case-name : FAIL
+# in addition to (or instead of) explicit lava-test-case calls above.
+parse:
+  pattern: "^(?P<test_case_id>[\\w-]+)\\s*:\\s*(?P<result>PASS|FAIL)$"
