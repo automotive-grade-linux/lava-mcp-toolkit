@@ -4,22 +4,14 @@
 # Secrets / local config -- never commit real tokens
 .env
 config/users.json
-go/server/users.json
 python/server/users.json
 rust/server/users.json
-cpp/server/users.json
 
 # Build artifacts (language-specific ones also have their own .gitignore
 # where useful, e.g. rust/*/.gitignore for target/)
 **/target/
 **/__pycache__/
 **/*.pyc
-go/stdio/lava-mcp-stdio
-go/server/lava-mcp-server
-cpp/stdio/lava-mcp-stdio
-cpp/stdio/lava-mcp-stdio-tests
-cpp/server/lava-mcp-server
-cpp/server/lava-mcp-server-tests
 
 # Docker
 docker-compose.override.yml

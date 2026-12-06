@@ -37,24 +37,6 @@ permissions:
   contents: read
 
 jobs:
-  build-go:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.22"
-      - run: |
-          mkdir -p dist
-          ( cd go/stdio  && go build -o ../../dist/lava-mcp-stdio-go-linux-amd64  . )
-          ( cd go/server && go build -o ../../dist/lava-mcp-server-go-linux-amd64 . )
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-go
-          path: dist/
-
   build-rust:
     runs-on: ubuntu-latest
     steps:
@@ -73,26 +55,8 @@ jobs:
           name: dist-rust
           path: dist/
 
-  build-cpp:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-      - run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev
-      - run: |
-          mkdir -p dist
-          ( cd cpp/stdio  && make )
-          ( cd cpp/server && make )
-          cp cpp/stdio/lava-mcp-stdio    dist/lava-mcp-stdio-cpp-linux-amd64
-          cp cpp/server/lava-mcp-server  dist/lava-mcp-server-cpp-linux-amd64
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-cpp
-          path: dist/
-
   package:
-    needs: [build-go, build-rust, build-cpp]
+    needs: [build-rust]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
