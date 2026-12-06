@@ -3,14 +3,29 @@
 
 //! LAVA REST API client.
 //!
-//! Deliberately shells out to the system `curl` binary rather than pulling in
-//! an HTTP+TLS crate: this toolchain has no built-in TLS, and curl is already
-//! one of the three supported access methods documented in `lava-skill.md`
-//! (MCP tool / lavacli / direct curl). `build_curl_args` and `parse_curl_output`
-//! are pure functions, independently unit-tested without ever invoking curl.
+//! Flow of one request (`LavaClient::do_request`):
+//!   1. `build_url` makes the full URL (pure, unit-tested).
+//!   2. A `ureq` agent sends it in-process over rustls (TLS). The token is
+//!      only ever a header value in this process's memory: it is never in
+//!      argv, so it cannot be read with `ps` or `/proc/<pid>/cmdline`
+//!      (that was the problem with the earlier `curl` subprocess).
+//!   3. HTTP 4xx/5xx is a normal result `(status, body, None)`, as before;
+//!      only transport failures (DNS, TLS, timeout) return `Some(error)`.
+//!
+//! Redirects are NOT followed (`redirects(0)`): a redirect to another host
+//! must never receive the `Authorization` header. A 60 s timeout bounds
+//! every call so a hung LAVA cannot block a server thread forever.
 
 use serde_json::Value;
-use std::process::Command;
+use std::io::Read;
+use std::time::Duration;
+
+/// Upper bound for one request, connect + send + receive.
+const TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Largest response body we read. LAVA job logs can be big, but an
+/// unbounded read would let a bad server exhaust memory.
+const MAX_BODY_BYTES: u64 = 32 * 1024 * 1024;
 
 pub struct LavaClient {
     pub base_url: String,
@@ -31,7 +46,11 @@ impl LavaClient {
         build_url(&self.base_url, path, query)
     }
 
-    /// Run the request via `curl` and return (status, body, error).
+    /// Send the request and return `(status, body, transport_error)`.
+    ///
+    /// Inputs: HTTP method, API path, query pairs, optional JSON body.
+    /// Output: an HTTP error status is NOT an error here (status >= 400 with
+    /// the body); `Some(msg)` is only for failures before a response exists.
     pub fn do_request(
         &self,
         method: &str,
@@ -40,21 +59,47 @@ impl LavaClient {
         body: Option<&Value>,
     ) -> (u16, String, Option<String>) {
         let url = self.build_url(path, query);
-        let args = build_curl_args(method, &url, &self.token, body);
-        match Command::new("curl").args(&args).output() {
-            Ok(out) => {
-                if !out.status.success() && out.stdout.is_empty() {
-                    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-                    return (0, String::new(), Some(format!("curl failed: {}", stderr)));
-                }
-                let raw = String::from_utf8_lossy(&out.stdout).to_string();
-                match parse_curl_output(&raw) {
-                    Some((status, text)) => (status, text, None),
-                    None => (0, String::new(), Some("could not parse curl output".to_string())),
-                }
-            }
-            Err(e) => (0, String::new(), Some(format!("failed to spawn curl: {}", e))),
+        let agent = ureq::AgentBuilder::new()
+            .timeout(TIMEOUT)
+            .redirects(0)
+            .build();
+        let req = agent
+            .request(method, &url)
+            .set("Authorization", &format!("Token {}", self.token))
+            .set("Accept", "application/json");
+        let result = match body {
+            Some(b) => req
+                .set("Content-Type", "application/json")
+                .send_string(&b.to_string()),
+            None => req.call(),
+        };
+        match result {
+            Ok(resp) => read_response(resp),
+            // 4xx/5xx: ureq reports it as an error, we treat it as a result.
+            Err(ureq::Error::Status(_, resp)) => read_response(resp),
+            Err(e) => (0, String::new(), Some(format!("request failed: {}", scrub(&e.to_string(), &self.token)))),
         }
+    }
+}
+
+/// Turn a ureq response into `(status, body, error)`, reading at most
+/// `MAX_BODY_BYTES` of the body.
+fn read_response(resp: ureq::Response) -> (u16, String, Option<String>) {
+    let status = resp.status();
+    let mut buf = Vec::new();
+    match resp.into_reader().take(MAX_BODY_BYTES).read_to_end(&mut buf) {
+        Ok(_) => (status, String::from_utf8_lossy(&buf).to_string(), None),
+        Err(e) => (0, String::new(), Some(format!("reading response failed: {}", e))),
+    }
+}
+
+/// Remove the token from an error message, in case a lower layer ever
+/// echoes request headers. Defense in depth; costs nothing.
+fn scrub(msg: &str, token: &str) -> String {
+    if token.is_empty() {
+        msg.to_string()
+    } else {
+        msg.replace(token, "<redacted>")
     }
 }
 
@@ -90,43 +135,6 @@ fn urlencode(s: &str) -> String {
         }
     }
     out
-}
-
-/// Build the argv passed to `curl`. Always requests `-s -o /dev/stderr` style
-/// separation is avoided in favor of a trailing status-code marker line, so
-/// stdout is `<body>\n<status>` and easy to split unambiguously even if the
-/// body itself contains newlines.
-pub fn build_curl_args(method: &str, url: &str, token: &str, body: Option<&Value>) -> Vec<String> {
-    let mut args: Vec<String> = vec![
-        "-s".into(),
-        "-X".into(),
-        method.to_string(),
-        "-H".into(),
-        format!("Authorization: Token {}", token),
-        "-H".into(),
-        "Accept: application/json".into(),
-        "-w".into(),
-        "\n___LAVA_MCP_STATUS___%{http_code}".into(),
-    ];
-    if let Some(b) = body {
-        args.push("-H".into());
-        args.push("Content-Type: application/json".into());
-        args.push("--data".into());
-        args.push(b.to_string());
-    }
-    args.push(url.to_string());
-    args
-}
-
-/// Split curl's stdout (body + trailing status marker) into (status, body).
-pub fn parse_curl_output(raw: &str) -> Option<(u16, String)> {
-    let marker = "___LAVA_MCP_STATUS___";
-    let idx = raw.rfind(marker)?;
-    let status_str = raw[idx + marker.len()..].trim();
-    let status: u16 = status_str.parse().ok()?;
-    let mut body = &raw[..idx];
-    body = body.strip_suffix('\n').unwrap_or(body);
-    Some((status, body.to_string()))
 }
 
 /// Render an HTTP outcome as (text-for-model, is_error). Pure function.
@@ -165,44 +173,6 @@ mod tests {
     }
 
     #[test]
-    fn build_curl_args_includes_auth_header() {
-        let args = build_curl_args("GET", "https://x/api/v0.2/jobs/", "secret-token", None);
-        let joined = args.join(" ");
-        assert!(joined.contains("Authorization: Token secret-token"));
-        assert!(joined.contains("-X GET"));
-    }
-
-    #[test]
-    fn build_curl_args_adds_json_body_and_content_type() {
-        let body = serde_json::json!({"definition": "job: yaml"});
-        let args = build_curl_args("POST", "https://x/api/v0.2/jobs/", "tok", Some(&body));
-        let joined = args.join(" ");
-        assert!(joined.contains("Content-Type: application/json"));
-        assert!(joined.contains("definition"));
-    }
-
-    #[test]
-    fn parse_curl_output_splits_body_and_status() {
-        let raw = "{\"count\":0}\n___LAVA_MCP_STATUS___200";
-        let (status, body) = parse_curl_output(raw).unwrap();
-        assert_eq!(status, 200);
-        assert_eq!(body, "{\"count\":0}");
-    }
-
-    #[test]
-    fn parse_curl_output_handles_multiline_body() {
-        let raw = "line1\nline2\n___LAVA_MCP_STATUS___404";
-        let (status, body) = parse_curl_output(raw).unwrap();
-        assert_eq!(status, 404);
-        assert_eq!(body, "line1\nline2");
-    }
-
-    #[test]
-    fn parse_curl_output_none_when_marker_missing() {
-        assert!(parse_curl_output("no marker here").is_none());
-    }
-
-    #[test]
     fn format_result_network_error() {
         let (text, is_err) = format_result(0, "", &Some("boom".to_string()));
         assert!(is_err);
@@ -222,37 +192,109 @@ mod tests {
         assert!(text.contains("HTTP 200"));
     }
 
-    /// The one integration-style test: spins up a tiny real TCP server on
-    /// loopback and drives LavaClient.do_request through the real `curl`
-    /// binary against it, end to end.
     #[test]
-    fn do_request_integration_via_real_curl() {
+    fn scrub_removes_token() {
+        assert_eq!(scrub("bad header Token abc123 here", "abc123"), "bad header Token <redacted> here");
+        assert_eq!(scrub("nothing", ""), "nothing");
+    }
+
+    /// Serve exactly one canned HTTP response on loopback and return the
+    /// port plus a handle yielding the raw request bytes the client sent.
+    fn one_shot_server(status_line: &'static str, body: &'static str)
+        -> (u16, std::thread::JoinHandle<String>)
+    {
         use std::io::{Read, Write};
         use std::net::TcpListener;
-        use std::thread;
-
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
-
-        let handle = thread::spawn(move || {
+        let handle = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
-            let mut buf = [0u8; 4096];
-            let _ = stream.read(&mut buf);
-            let body = b"{\"count\":1}";
+            // A client may send headers and body in separate packets: read
+            // until the headers end and Content-Length body bytes arrived.
+            let mut buf = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                let n = stream.read(&mut chunk).unwrap();
+                buf.extend_from_slice(&chunk[..n]);
+                let text = String::from_utf8_lossy(&buf).to_string();
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let len = text[..end]
+                        .lines()
+                        .find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                        .unwrap_or(0);
+                    if buf.len() >= end + 4 + len { break; }
+                }
+                if n == 0 { break; }
+            }
             let response = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
+                "HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                status_line, body.len(), body
             );
             stream.write_all(response.as_bytes()).unwrap();
-            stream.write_all(body).unwrap();
+            String::from_utf8_lossy(&buf).to_string()
         });
+        (port, handle)
+    }
 
+    /// Integration: real socket, real ureq. Checks the auth header is sent
+    /// and a 200 body comes back.
+    #[test]
+    fn do_request_sends_token_header_and_returns_body() {
+        let (port, server) = one_shot_server("200 OK", "{\"count\":1}");
         let client = LavaClient::new(&format!("http://127.0.0.1:{}", port), "tok");
         let (status, body, err) = client.do_request("GET", "/jobs/", &[], None);
-        handle.join().unwrap();
-
+        let request = server.join().unwrap();
         assert!(err.is_none(), "unexpected error: {:?}", err);
         assert_eq!(status, 200);
         assert!(body.contains("count"));
+        assert!(request.contains("Authorization: Token tok") || request.contains("authorization: Token tok"));
+    }
+
+    /// HTTP error statuses are results, not transport errors.
+    #[test]
+    fn do_request_404_is_a_result_not_an_error() {
+        let (port, server) = one_shot_server("404 Not Found", "{\"detail\":\"nope\"}");
+        let client = LavaClient::new(&format!("http://127.0.0.1:{}", port), "tok");
+        let (status, body, err) = client.do_request("GET", "/jobs/9/", &[], None);
+        server.join().unwrap();
+        assert!(err.is_none());
+        assert_eq!(status, 404);
+        assert!(body.contains("nope"));
+    }
+
+    /// POST sends the JSON body and content type.
+    #[test]
+    fn do_request_post_sends_json_body() {
+        let (port, server) = one_shot_server("201 Created", "{}");
+        let client = LavaClient::new(&format!("http://127.0.0.1:{}", port), "tok");
+        let body = serde_json::json!({"definition": "job: yaml"});
+        let (status, _, err) = client.do_request("POST", "/jobs/", &[], Some(&body));
+        let request = server.join().unwrap();
+        assert!(err.is_none());
+        assert_eq!(status, 201);
+        assert!(request.to_lowercase().contains("content-type: application/json"));
+        assert!(request.contains("job: yaml"));
+    }
+
+    /// A redirect must not be followed (token must never leave the host).
+    #[test]
+    fn do_request_does_not_follow_redirects() {
+        let (port, server) = one_shot_server("302 Found", "");
+        let client = LavaClient::new(&format!("http://127.0.0.1:{}", port), "tok");
+        let (status, _, err) = client.do_request("GET", "/jobs/", &[], None);
+        server.join().unwrap();
+        assert!(err.is_none());
+        assert_eq!(status, 302);
+    }
+
+    /// Nothing listening: a transport error, status 0.
+    #[test]
+    fn do_request_connection_refused_is_transport_error() {
+        // Bind then drop to get a port that is very likely closed.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let client = LavaClient::new(&format!("http://127.0.0.1:{}", port), "tok");
+        let (status, _, err) = client.do_request("GET", "/jobs/", &[], None);
+        assert_eq!(status, 0);
+        assert!(err.is_some());
     }
 }

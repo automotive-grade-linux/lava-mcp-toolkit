@@ -5,8 +5,8 @@
 //!
 //! Multi-tenant: each caller authenticates with its own MCP token (Bearer);
 //! the server maps that token to a LAVA user/token via `users.json` and uses
-//! those credentials for the backend call (which shells out to `curl`, see
-//! `lava_client.rs`). LAVA tokens never reach the caller or the model.
+//! those credentials for the backend call (sent in-process over
+//! rustls, see `lava_client.rs`; the token is never in a process argv). LAVA tokens never reach the caller or the model.
 //!
 //! Env:
 //!   LAVA_MCP_USERS_FILE   path to JSON mapping file (default: ./users.json)

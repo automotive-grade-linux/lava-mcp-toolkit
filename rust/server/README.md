@@ -1,10 +1,10 @@
 # lava-mcp-server (Rust)
 
-Multi-tenant MCP server for LAVA, HTTP transport. Depends only on
-`serde_json` (build-time only). The HTTP server itself is a **hand-rolled
-HTTP/1.1 parser over `std::net::TcpListener`** — no web framework — and
-outbound LAVA API calls shell out to the system **`curl`** binary (see
-`../stdio/README.md` for why). **Requires `curl` on PATH at runtime.**
+Multi-tenant MCP server for LAVA, HTTP transport. Dependencies: `serde_json`
+and `ureq` (rustls). The HTTP server itself is a **hand-rolled HTTP/1.1
+parser over `std::net::TcpListener`** — no web framework — and outbound LAVA
+API calls run in-process via `ureq` (see `../stdio/README.md`): LAVA tokens
+never appear in a process argument list, and no `curl` is needed at runtime.
 
 Each caller authenticates with its own MCP bearer token, mapped to a LAVA
 user/token via `users.json`. LAVA tokens never reach the caller/model.

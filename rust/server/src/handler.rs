@@ -105,8 +105,12 @@ mod tests {
     use std::collections::HashMap;
 
     fn store_with(mappings: Vec<(&str, UserMapping)>) -> UserStore {
+        // Tests run in parallel threads of one process, so the pid alone is
+        // not unique: add a per-call counter or tests delete each other's file.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         let dir = std::env::temp_dir();
-        let path = dir.join(format!("lava_mcp_handler_test_{}.json", std::process::id()));
+        let path = dir.join(format!("lava_mcp_handler_test_{}_{}.json", std::process::id(), n));
         let entries: Vec<Value> = mappings
             .iter()
             .map(|(tok, u)| {

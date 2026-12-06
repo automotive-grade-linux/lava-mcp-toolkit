@@ -1,22 +1,22 @@
 # lava-mcp-stdio (Rust)
 
-Single-identity MCP server for LAVA, stdio transport. Depends only on
-`serde_json` (fetched from crates.io at build time, no runtime network
-dependency) — outbound LAVA API calls shell out to the system **`curl`**
-binary rather than pulling in an HTTP+TLS crate. That mirrors the "direct
-curl" access method documented in `../../lava-skill.md`, and keeps this crate
-buildable on older toolchains without a TLS stack.
-
-**Requires `curl` on PATH at runtime.**
+Single-identity MCP server for LAVA, stdio transport. Dependencies:
+`serde_json` and `ureq` (with rustls for TLS), fetched from crates.io at
+build time. Outbound LAVA API calls run **in-process**: the LAVA token is a
+header value in memory only and never appears in a process argument list, so
+it cannot be read with `ps` or `/proc/<pid>/cmdline`. No `curl` and no
+system TLS library are needed at runtime. Redirects are not followed (the
+token must never be sent to another host) and every call has a 60 s timeout.
 
 One process = one LAVA user; the OS process boundary is the auth boundary.
 For several independent callers, see `../server` instead.
 
 ## Layout (TDD-friendly)
-- `src/lava_client.rs` — `LavaClient`. `build_url`, `build_curl_args`, and
-  `parse_curl_output` are pure functions tested without ever invoking curl;
-  one integration test additionally spins up a real TCP listener on loopback
-  and drives `LavaClient::do_request` through the real curl binary end to end.
+- `src/lava_client.rs` — `LavaClient`. `build_url` and `format_result` are
+  pure functions tested without network; the `do_request_*` tests start a
+  real one-shot TCP listener on loopback and drive `LavaClient::do_request`
+  through the real `ureq` client (auth header, JSON body, 404, redirect,
+  connection refused).
 - `src/tools.rs` — tool schemas + `call_tool` dispatch.
 - `src/rpc.rs` — JSON-RPC/MCP method dispatch (`handle_rpc`).
 - `src/main.rs` — thin stdin/stdout wiring only.
@@ -47,7 +47,7 @@ LAVA_URL=https://lava.automotivelinux.org LAVA_TOKEN=<token> ./target/release/la
 
 ## Example invocation
 
-Once built and with `LAVA_URL`/`LAVA_TOKEN` set (and `curl` on PATH), the
+Once built and with `LAVA_URL`/`LAVA_TOKEN` set, the
 binary speaks line-delimited JSON-RPC on stdin/stdout — this is what an MCP
 client does under the hood. To try it by hand:
 
