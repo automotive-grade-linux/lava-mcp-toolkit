@@ -17,7 +17,8 @@ that this repo provides:
 
 1. **MCP servers** — `python/` and `rust/`, each with a `stdio`
    (single local identity) and `server` (multi-user HTTP) variant. Both
-   languages implement the identical tool set. (Go and C++ ports are kept,
+   languages implement the identical tool set (32 tools, 2 prompts; see
+   `python/stdio/README.md`). (Go and C++ ports are kept,
    unmaintained, in `.ATTIC/`.)
 2. **`lavacli`** — config example in `scripts/lavacli.yaml.example`.
 3. **Direct `curl`** — helper scripts in `scripts/`.
@@ -52,11 +53,11 @@ lava-toolkit/
 │   └── troubleshooting.md   build/runtime/LAVA-side problems and fixes
 ├── templates/                ready-to-fill job + test-definition YAML, plus examples/
 ├── scripts/                  lava-env.sh / lava-submit.sh / lava-poll.sh / lavacli.yaml.example / github-setup.sh
-├── python/{stdio,server}/     MCP server, Python  — 50 tests
-└── rust/{stdio,server}/       MCP server, Rust    — 70 tests (49 in server)
+├── python/{stdio,server}/     MCP server, Python  — 92 tests
+└── rust/{stdio,server}/       MCP server, Rust    — 104 tests (66 in server)
 ```
 
-120 tests total across both languages, each including at least one real integration
+196 tests total across both languages, each including at least one real integration
 test (real socket / real HTTP client-server pair), not just mocked unit
 tests. See `docs/testing.md` for the breakdown and philosophy.
 

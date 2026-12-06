@@ -6,7 +6,28 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+### Added
+- 24 tools, 32 in total in both languages: job definition, suites, results,
+  metadata, queue, validation, resubmit and per-device failure statistics
+  (`lava_jobs_stats`); device types, their template and health check;
+  device dictionary; workers and their config; tags; `lava_system_info`.
+  Write tools: set template, health check, dictionary, device and worker
+  health. The REST body field names come from LAVA's `lava_rest_app`
+  source; the write tools were not run against a live instance.
+- Every tool carries MCP annotations (read-only or destructive), so a client
+  can ask before a change. The servers send usage `instructions` and offer
+  the prompts `devices_status` and `device_dictionaries_review`.
+- Tool arguments given as numbers or booleans are accepted (Rust ignored
+  them before). Path values are percent-encoded.
+
+### Fixed
+- `lava_list_jobs` filters `device_type` and `submitter` did nothing or
+  failed on a real LAVA (`device_type` was ignored, `submitter` answered
+  400): they now map to `requested_device_type` and `submitter__username`.
+
 ### Changed
+- Tools are declared as one table (`tools.py`, `tools.rs`) instead of an
+  if-chain; same table in both languages.
 - `sbom/rust.cdx.json` regenerated with cargo-cyclonedx 0.5.10 (58 components,
   was 2). Smoke-tested both servers and the Rust stdio binary against the
   live lava.automotivelinux.org with read-only calls: identical results.

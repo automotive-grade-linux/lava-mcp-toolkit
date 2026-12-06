@@ -291,7 +291,7 @@ this document); the underlying LAVA call is the same in all three.
    means the job pipeline didn't crash), `Incomplete` = infra/pipeline failure — pull
    `lava_job_logs` and surface the failing action verbatim rather than guessing.
 
-Equivalent raw call if you need to bypass the dedicated tool (via `lava_raw_request`):
+Equivalent raw call if you need to bypass the dedicated tool (via `lava_raw_request`; the full tool list is in `python/stdio/README.md`):
 `method=POST path=jobs/ body={"definition": "<the yaml string>"}`.
 
 ### 2. lavacli (human/CLI-driven)

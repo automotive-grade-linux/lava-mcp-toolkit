@@ -4,15 +4,18 @@ Every implementation follows the same TDD-flavored shape: pure functions
 wherever possible (URL building, argument extraction, JSON-RPC dispatch,
 auth-token parsing) tested without any network, plus exactly one genuine
 integration test per variant that exercises a real socket / real HTTP
-client-server pair end to end. Total: **120 tests across the two
-languages** (Python 50 and Rust 70 were both run and pass: `cargo test`,
-Rust 1.100.1, repeated to check for flakiness). A script that sends the
-same 17 requests to both servers confirmed identical status codes.
+client-server pair end to end. Total: **196 tests across the two
+languages** (Python 92 and Rust 104 were both run and pass: `cargo test`,
+Rust 1.100.1). The tool table (`tools.py`, `tools.rs`) is a copy in `stdio`
+and `server`, so its 21 Python tests run in both directories. A script that
+sends the same 17 requests to both servers confirmed identical status
+codes, and a read-only run of 25 tool calls against a live LAVA instance
+gave identical answers from all four implementations.
 
 | Language | stdio tests | server tests | How to run |
 |---|---|---|---|
-| Python | 20 | 30 | `cd python/stdio && python3 -m unittest discover -v` (repeat for `python/server`) |
-| Rust | 21 | 49 | `cd rust/stdio && cargo test` (repeat for `rust/server`) |
+| Python | 41 | 51 | `cd python/stdio && python3 -m unittest discover -v` (repeat for `python/server`) |
+| Rust | 38 | 66 | `cd rust/stdio && cargo test` (repeat for `rust/server`) |
 
 ## What's a "pure function" test vs an "integration" test here
 
@@ -24,8 +27,11 @@ use a real temp file rather than mocking `open()`).
 - URL/query-string building (`build_url` in each language)
 - tool-argument validation (missing required args, unknown tool names,
   method allow-listing in `lava_raw_request`)
-- JSON-RPC method dispatch (`initialize`, `tools/list`, unknown method →
-  `-32601`)
+- every tool becomes the exact REST request (method, path, query, body) a
+  recorder sees, with a fake client in place of the network (`test_tools.py`,
+  `tools.rs` tests); which tools are flagged as changing LAVA
+- JSON-RPC method dispatch (`initialize`, `tools/list`, `prompts/*`, unknown
+  method → `-32601`)
 - bearer-token extraction from an `Authorization` header
 - `users.json` validation (missing fields, invalid JSON, token→identity
   mapping correctness, including the N:1 MCPUser→LAVAUser case)

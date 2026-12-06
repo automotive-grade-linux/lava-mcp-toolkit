@@ -44,7 +44,7 @@ Being direct about what CRA-minded reviewers will ask for that isn't here
 yet, rather than implying full coverage:
 
 - **No dependency-vulnerability scanning.** CI (`.github/workflows/ci.yml`)
-  runs all 120 tests (see `docs/testing.md`) on every PR, but nothing
+  runs all 196 tests (see `docs/testing.md`) on every PR, but nothing
   checks dependencies for known vulnerabilities
   (Dependabot/Renovate/`cargo audit`/`pip-audit` equivalents).
 - **No signed releases / provenance attestation** (e.g. Sigstore/SLSA) for
