@@ -22,6 +22,7 @@
 mod handler;
 mod http;
 mod lava_client;
+mod prompts;
 mod rpc;
 mod tools;
 mod users;

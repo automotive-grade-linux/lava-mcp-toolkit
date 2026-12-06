@@ -19,6 +19,7 @@
 //! Test:  cargo test
 
 mod lava_client;
+mod prompts;
 mod rpc;
 mod tools;
 

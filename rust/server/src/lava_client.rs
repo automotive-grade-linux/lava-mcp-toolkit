@@ -32,6 +32,24 @@ pub struct LavaClient {
     pub token: String,
 }
 
+/// What the tools need from a LAVA client. A trait so that tests can
+/// replace the network with a recorder.
+pub trait Api {
+    /// Base URL of the LAVA instance (no trailing slash).
+    fn base_url(&self) -> &str;
+    /// Send one request; same contract as `LavaClient::do_request`.
+    fn request(&self, method: &str, path: &str, query: &[(&str, &str)], body: Option<&Value>) -> (u16, String, Option<String>);
+}
+
+impl Api for LavaClient {
+    fn base_url(&self) -> &str {
+        &self.base_url
+    }
+    fn request(&self, method: &str, path: &str, query: &[(&str, &str)], body: Option<&Value>) -> (u16, String, Option<String>) {
+        self.do_request(method, path, query, body)
+    }
+}
+
 impl LavaClient {
     pub fn new(base_url: &str, token: &str) -> Self {
         LavaClient {
