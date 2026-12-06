@@ -10,7 +10,7 @@ The retired Go and C++ SBOMs live in `.ATTIC/sbom/`.
 | File | Covers | Components |
 |---|---|---|
 | `python.cdx.json` | `python/stdio`, `python/server` | none — zero third-party deps |
-| `rust.cdx.json` | `rust/stdio`, `rust/server` | **OUTDATED**: lists only `serde`, `serde_json`; since the switch to `ureq` (rustls) it must be regenerated with `cargo cyclonedx` |
+| `rust.cdx.json` | `rust/stdio`, `rust/server` | 58 runtime crates (`serde_json`, `ureq`, `rustls`, `ring`, `webpki-roots`, ...), identical for both crates |
 
 ## Regenerating
 
@@ -20,8 +20,10 @@ Rust one).
 
 If your dependency versions drift and you want to regenerate rather than
 hand-edit:
-- Rust: `cargo cyclonedx` (from the `cargo-cyclonedx` crate) can generate
-  one from `Cargo.lock` directly.
+- Rust: `cargo install cargo-cyclonedx`, then in `rust/server`:
+  `cargo cyclonedx --format json --spec-version 1.5`, and move the resulting
+  `lava-mcp-server.cdx.json` to `sbom/rust.cdx.json`. `rust/stdio` has the
+  identical dependency set (compare with the same command there).
 - Python: there's nothing to generate — no third-party deps — but if
   that ever changes, `cyclonedx-py` is the standard tool.
 

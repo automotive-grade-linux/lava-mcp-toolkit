@@ -7,6 +7,9 @@ All notable changes to this project are documented here. Format follows
 ## [Unreleased]
 
 ### Changed
+- `sbom/rust.cdx.json` regenerated with cargo-cyclonedx 0.5.10 (58 components,
+  was 2). Smoke-tested both servers and the Rust stdio binary against the
+  live lava.automotivelinux.org with read-only calls: identical results.
 - Python and Rust servers are now feature-equal (checked by sending the same
   17 requests to both: identical status codes). Python gained
   `POST /admin/reload` (`LAVA_MCP_RELOAD_TOKEN`), 405 on wrong methods,

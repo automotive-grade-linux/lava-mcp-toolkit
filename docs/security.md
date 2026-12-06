@@ -55,8 +55,8 @@ transport error messages are scrubbed of the token before they are returned.
 
 - Python: no third-party runtime dependencies at all.
 - Rust: `serde_json` and `ureq` (rustls) plus their transitive crates; the
-  full, current list is in `rust/*/Cargo.lock` (SBOM regeneration pending,
-  see `sbom/README.md`).
+  full, current list is in `rust/*/Cargo.lock` and
+  `sbom/rust.cdx.json`.
 
 Beyond the LAVA calls themselves, none of these introduce network calls or
 telemetry.
