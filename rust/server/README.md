@@ -74,8 +74,8 @@ See `../../docker-compose.yml` for a container setup wired to this endpoint.
 ## Notes / what's intentionally not done
 - One thread per connection, no connection pooling/keep-alive, no chunked
   transfer-encoding support.
-- No hot-reload of `users.json` at runtime (the `reload()` method exists on
-  `UserStore` for future use, e.g. behind a signal handler, but nothing
-  calls it yet).
+- Limits: request bodies above 10 MiB get `413` (not read); a client that
+  stalls for 30 s on a socket read is dropped; outbound LAVA calls time out
+  after 60 s, do not follow redirects, and read at most 32 MiB of response.
 
 Companion docs: `../../lava-skill.md`, `../../docs/`.

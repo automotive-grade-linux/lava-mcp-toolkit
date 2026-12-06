@@ -59,10 +59,13 @@ pub fn bearer_token(auth_header: Option<&str>) -> Option<String> {
 
 /// Build a full HTTP/1.1 response.
 pub fn build_response(status: u16, reason: &str, content_type: &str, body: &str) -> String {
+    // RFC 7235: a 401 must say how to authenticate.
+    let www_auth = if status == 401 { "WWW-Authenticate: Bearer realm=\"lava-mcp\"\r\n" } else { "" };
     format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        "HTTP/1.1 {} {}\r\n{}Content-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         status,
         reason,
+        www_auth,
         content_type,
         body.as_bytes().len(),
         body
@@ -123,5 +126,11 @@ mod tests {
         assert!(resp.contains("Content-Length: 2"));
         assert!(resp.starts_with("HTTP/1.1 200 OK"));
         assert!(resp.ends_with("hi"));
+    }
+
+    #[test]
+    fn build_response_401_has_www_authenticate_only_for_401() {
+        assert!(build_response(401, "Unauthorized", "text/plain", "x").contains("WWW-Authenticate: Bearer"));
+        assert!(!build_response(200, "OK", "text/plain", "x").contains("WWW-Authenticate"));
     }
 }

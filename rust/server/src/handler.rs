@@ -39,12 +39,17 @@ pub fn handle(store: &UserStore, reload_token: Option<&str>, req: &HttpRequest) 
 
     let user = match store.lookup(&token) {
         Some(u) => u,
-        None => return (401, "text/plain", "invalid token".to_string()),
+        None => {
+            eprintln!("auth reject: unknown mcp token");
+            return (401, "text/plain", "invalid token".to_string());
+        }
     };
 
-    let parsed: Value = match serde_json::from_str(&req.body) {
-        Ok(v) => v,
-        Err(_) => return (400, "text/plain", "invalid json-rpc".to_string()),
+    // Only a single JSON-RPC request object is supported: invalid JSON, or
+    // valid JSON that is not an object (e.g. a batch array), is a 400.
+    let parsed: Value = match serde_json::from_str::<Value>(&req.body) {
+        Ok(v) if v.is_object() => v,
+        _ => return (400, "text/plain", "invalid json-rpc".to_string()),
     };
 
     let method = parsed.get("method").and_then(|v| v.as_str()).unwrap_or("");
@@ -53,6 +58,12 @@ pub fn handle(store: &UserStore, reload_token: Option<&str>, req: &HttpRequest) 
     let id = parsed.get("id").cloned().unwrap_or(Value::Null);
 
     let (result, err) = handle_rpc(&user, method, params);
+    if method == "tools/call" {
+        // One line per tool call, keyed by the MCP identity, never the LAVA
+        // token (same format as python/server).
+        let tool = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+        eprintln!("call user={} tool={}", user.name, tool);
+    }
     let resp = if let Some(e) = err {
         json!({"jsonrpc": "2.0", "id": id, "error": {"code": e.code, "message": e.message}})
     } else {
@@ -60,6 +71,13 @@ pub fn handle(store: &UserStore, reload_token: Option<&str>, req: &HttpRequest) 
     };
 
     (200, "application/json", resp.to_string())
+}
+
+/// Constant-time byte comparison, for comparing a secret: the time taken
+/// does not depend on where the first differing byte is. (Length is not
+/// secret here, so an early return on a length mismatch is fine.)
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 fn handle_admin_reload(store: &UserStore, reload_token: Option<&str>, req: &HttpRequest) -> (u16, &'static str, String) {
@@ -75,7 +93,7 @@ fn handle_admin_reload(store: &UserStore, reload_token: Option<&str>, req: &Http
         Some(t) => t,
         None => return (401, "text/plain", "missing bearer token".to_string()),
     };
-    if supplied != expected {
+    if !ct_eq(supplied.as_bytes(), expected.as_bytes()) {
         return (401, "text/plain", "invalid reload token".to_string());
     }
 
@@ -190,6 +208,30 @@ mod tests {
             assert_eq!(status, 200);
             assert!(resp_body.contains(want_url), "body: {}", resp_body);
         }
+    }
+
+    #[test]
+    fn non_object_json_rejected_with_400() {
+        let u = UserMapping {
+            name: "U".to_string(),
+            lava_url: "https://a.invalid".to_string(),
+            lava_token: "L".to_string(),
+        };
+        let store = store_with(vec![("tok", u)]);
+        for body in ["[1,2]", "42", "\"str\"", "not json", ""] {
+            let mut h = HashMap::new();
+            h.insert("authorization".to_string(), "Bearer tok".to_string());
+            let (status, _, _) = handle(&store, None, &req("POST", "/mcp", h, body));
+            assert_eq!(status, 400, "body {:?}", body);
+        }
+    }
+
+    #[test]
+    fn ct_eq_compares_bytes() {
+        assert!(ct_eq(b"secret", b"secret"));
+        assert!(!ct_eq(b"secret", b"secreT"));
+        assert!(!ct_eq(b"secret", b"secre"));
+        assert!(ct_eq(b"", b""));
     }
 
     // --- /admin/reload ---
