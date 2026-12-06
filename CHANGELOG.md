@@ -7,6 +7,18 @@ All notable changes to this project are documented here. Format follows
 ## [Unreleased]
 
 ### Changed
+- Python and Rust servers are now feature-equal (checked by sending the same
+  17 requests to both: identical status codes). Python gained
+  `POST /admin/reload` (`LAVA_MCP_RELOAD_TOKEN`), 405 on wrong methods,
+  400 on non-object JSON or a bad `Content-Length`, `WWW-Authenticate` on
+  401, and a Rust-like client: no redirects (urllib would forward the
+  `Authorization` header), 60 s timeout, 32 MiB response cap, token
+  scrubbed from errors. Rust gained the per-call log line
+  (`call user=... tool=...`) and auth-reject log that the docs already
+  promised, and `WWW-Authenticate` on 401. Both servers now cap request
+  bodies at 10 MiB (413), drop clients that stall 30 s on a read, and
+  compare the reload token in constant time (Rust; Python uses
+  `hmac.compare_digest`).
 - Go and C++ ports moved to `.ATTIC/` (with their docs and SBOMs); they are
   no longer built, tested or released. Active languages: Python, Rust.
 - Rust `stdio`/`server`: replaced the `curl` subprocess with an in-process
@@ -18,8 +30,8 @@ All notable changes to this project are documented here. Format follows
   temp file per process, so parallel tests deleted each other's file).
 - `rust/server` Docker image no longer installs `curl`; the health check
   uses bash `/dev/tcp`.
-- Docs corrected: hot reload exists only in `rust/server`; test counts;
-  `lava_whoami` returns `mcp_name`; `lava-skill.md` examples match templates.
+- Docs corrected: test counts; `lava_whoami` returns `mcp_name`;
+  `lava-skill.md` examples match templates.
 
 ### Added
 - `.github/workflows/ci.yml`: PR/push CI running every language's build +

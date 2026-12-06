@@ -30,9 +30,8 @@ Check, in order: (1) you're sending `Authorization: Bearer <mcp_token>`, not
 the token in your request matches an `mcp_token` value in `users.json`
 exactly (no trailing whitespace/newline — a common `echo` vs `printf`
 mistake when writing the file by hand); (3) you restarted the server after
-editing `users.json`. Only `rust/server` can reload without a restart
-(`POST /admin/reload`, needs `LAVA_MCP_RELOAD_TOKEN`); Python needs a
-restart.
+editing `users.json`, or called `POST /admin/reload` (needs
+`LAVA_MCP_RELOAD_TOKEN` on the server).
 
 **Server variant: `lava_whoami` works but every other tool fails.**
 `lava_whoami` never talks to LAVA — it only echoes the mapping. If every

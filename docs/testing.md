@@ -4,14 +4,15 @@ Every implementation follows the same TDD-flavored shape: pure functions
 wherever possible (URL building, argument extraction, JSON-RPC dispatch,
 auth-token parsing) tested without any network, plus exactly one genuine
 integration test per variant that exercises a real socket / real HTTP
-client-server pair end to end. Total: **98 tests across the two
-languages** (Python 32 and Rust 66 were both run and pass: `cargo test`,
-Rust 1.100.1, repeated 8 times to check for flakiness).
+client-server pair end to end. Total: **120 tests across the two
+languages** (Python 50 and Rust 70 were both run and pass: `cargo test`,
+Rust 1.100.1, repeated to check for flakiness). A script that sends the
+same 17 requests to both servers confirmed identical status codes.
 
 | Language | stdio tests | server tests | How to run |
 |---|---|---|---|
-| Python | 17 | 15 | `cd python/stdio && python3 -m unittest discover -v` (repeat for `python/server`) |
-| Rust | 21 | 45 | `cd rust/stdio && cargo test` (repeat for `rust/server`) |
+| Python | 20 | 30 | `cd python/stdio && python3 -m unittest discover -v` (repeat for `python/server`) |
+| Rust | 21 | 49 | `cd rust/stdio && cargo test` (repeat for `rust/server`) |
 
 ## What's a "pure function" test vs an "integration" test here
 

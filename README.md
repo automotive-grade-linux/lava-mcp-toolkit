@@ -52,11 +52,11 @@ lava-toolkit/
 │   └── troubleshooting.md   build/runtime/LAVA-side problems and fixes
 ├── templates/                ready-to-fill job + test-definition YAML, plus examples/
 ├── scripts/                  lava-env.sh / lava-submit.sh / lava-poll.sh / lavacli.yaml.example / github-setup.sh
-├── python/{stdio,server}/     MCP server, Python  — 32 tests
-└── rust/{stdio,server}/       MCP server, Rust    — 66 tests (45 in server: includes hot-reload)
+├── python/{stdio,server}/     MCP server, Python  — 50 tests
+└── rust/{stdio,server}/       MCP server, Rust    — 70 tests (49 in server)
 ```
 
-98 tests total across both languages, each including at least one real integration
+120 tests total across both languages, each including at least one real integration
 test (real socket / real HTTP client-server pair), not just mocked unit
 tests. See `docs/testing.md` for the breakdown and philosophy.
 
@@ -87,7 +87,7 @@ LAVA_URL=https://lava.automotivelinux.org LAVA_TOKEN=<token> python3 main.py
 # register with your MCP client per python/stdio/README.md
 ```
 
-**Shared server, several people, Rust (single binary, hot-reloadable users):**
+**Shared server, several people, Rust (single binary):**
 ```
 cd rust/server
 cp users.example.json users.json   # fill in real tokens, chmod 600

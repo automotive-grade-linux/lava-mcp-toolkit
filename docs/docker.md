@@ -87,7 +87,7 @@ unauthorized caller.
 
 `RELOAD_TOKEN` in `.env` is passed to the container as
 `LAVA_MCP_RELOAD_TOKEN` by `docker-compose.yml`; that is the variable the
-Rust server reads. Hot reload exists only in `rust/server`.
+Rust server reads (the Python server reads the same variable).
 
 ```
 # edit config/users.json to add/remove/change an entry

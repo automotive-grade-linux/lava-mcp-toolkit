@@ -66,7 +66,7 @@ this toolkit, not with the upstream project.
 
 These are intentional and documented, listed here so a report isn't needed
 for them:
-- `/admin/reload` (Rust server) is disabled unless `LAVA_MCP_RELOAD_TOKEN` is
+- `/admin/reload` (both servers) is disabled unless `LAVA_MCP_RELOAD_TOKEN` is
   explicitly set, and returns `404` (not `401`) when disabled.
 - `lava_whoami` never returns a LAVA token, by construction, in both
   language implementations.

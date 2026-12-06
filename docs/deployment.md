@@ -17,7 +17,7 @@ same test coverage philosophy). Pick based on your environment:
 | Language | Pick it when |
 |---|---|
 | **Python** | You want to read/patch the code without a compile step, or you're deploying somewhere Python is already guaranteed (most CI images). No compile step, but the interpreter + stdlib must be present at runtime. |
-| **Rust** | You want a single compiled binary, hot-reloadable users (server) and the Docker setup, and are comfortable with `cargo`. No runtime dependencies; HTTPS (rustls) is built in. |
+| **Rust** | You want a single compiled binary, the Docker setup, and are comfortable with `cargo`. No runtime dependencies; HTTPS (rustls) is built in. |
 
 
 ## stdio: local registration
@@ -61,12 +61,11 @@ and a different key under `mcpServers`.
 6. **Logging**: both log one line per tool call to stderr
    (`call user=<name> tool=<tool> ...`). Redirect/collect that as you would
    any other service's stderr.
-7. **Rotating `users.json`** — `rust/server` hot-reloads it: set
+7. **Rotating `users.json`** — both servers hot-reload it: set
    `LAVA_MCP_RELOAD_TOKEN`, edit the file, then
    `POST /admin/reload` with `Authorization: Bearer <reload token>` (see
-   `docs/docker.md`). `python/server` has a `reload()` method on its
-   `UserStore` but no route or signal handler calls it, so restart it
-   after editing `users.json`.
+   `docs/docker.md`). Without the variable the route answers 404.
+   A malformed file returns 500 and the old mapping stays active.
 
 ### Example systemd unit (adjust binary path per language)
 ```ini
