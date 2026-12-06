@@ -192,6 +192,8 @@ mod tests {
         assert!(text.contains("HTTP 200"));
     }
 
+    /// `scrub` replaces the token in an error message and leaves messages alone
+    /// when there is no token.
     #[test]
     fn scrub_removes_token() {
         assert_eq!(scrub("bad header Token abc123 here", "abc123"), "bad header Token <redacted> here");

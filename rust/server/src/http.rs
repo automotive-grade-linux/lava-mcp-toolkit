@@ -128,6 +128,7 @@ mod tests {
         assert!(resp.ends_with("hi"));
     }
 
+    /// RFC 7235: a 401 carries WWW-Authenticate; other statuses must not.
     #[test]
     fn build_response_401_has_www_authenticate_only_for_401() {
         assert!(build_response(401, "Unauthorized", "text/plain", "x").contains("WWW-Authenticate: Bearer"));

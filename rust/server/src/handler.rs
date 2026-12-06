@@ -210,6 +210,8 @@ mod tests {
         }
     }
 
+    /// Valid-but-not-an-object JSON (array, number, string) and invalid JSON are all
+    /// refused with 400: only single JSON-RPC request objects are supported.
     #[test]
     fn non_object_json_rejected_with_400() {
         let u = UserMapping {
@@ -226,6 +228,7 @@ mod tests {
         }
     }
 
+    /// `ct_eq` is true only for equal byte strings of equal length.
     #[test]
     fn ct_eq_compares_bytes() {
         assert!(ct_eq(b"secret", b"secret"));
