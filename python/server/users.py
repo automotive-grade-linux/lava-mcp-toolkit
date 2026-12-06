@@ -44,6 +44,11 @@ class UserStore:
         with self._lock:
             return self._by_token.get(mcp_token)
 
+    def __len__(self) -> int:
+        """Number of loaded mappings (reported by /admin/reload)."""
+        with self._lock:
+            return len(self._by_token)
+
 
 def load_user_store(path: str) -> UserStore:
     store = UserStore(path)

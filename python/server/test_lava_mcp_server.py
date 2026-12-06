@@ -9,9 +9,11 @@ import urllib.request
 import urllib.error
 import os
 
+from unittest.mock import patch
+from lava_client import LavaClient
 from users import parse_user_mappings, load_user_store, UserStore
 from rpc import handle_rpc, call_tool_as_user
-from main import bearer_token, Handler
+from main import bearer_token, Handler, MAX_BODY_BYTES
 from http.server import ThreadingHTTPServer
 
 
@@ -159,6 +161,193 @@ class TestHTTPIntegration(unittest.TestCase):
         who3 = json.loads(resp3["result"]["content"][0]["text"])
         self.assertEqual(who1["lava_url"], "https://a.invalid")
         self.assertEqual(who3["lava_url"], "https://b.invalid")
+
+
+def _request(port, method, path, headers=None, body=None):
+    """One raw HTTP request via http.client (urllib refuses to send some of
+    the malformed requests these tests need). Returns (status, headers, body)."""
+    import http.client
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        conn.request(method, path, body=body, headers=headers or {})
+        resp = conn.getresponse()
+        return resp.status, dict(resp.getheaders()), resp.read()
+    finally:
+        conn.close()
+
+
+class TestRoutingAndInputHardening(unittest.TestCase):
+    """Parity with rust/server: 405 on known routes, 400/413 on bad bodies,
+    WWW-Authenticate on 401. Real server on an ephemeral port."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            f.write(json.dumps([{"mcp_token": "tok", "name": "U", "lava_url": "https://a.invalid", "lava_token": "L"}]))
+            cls.users_path = f.name
+        Handler.store = load_user_store(cls.users_path)
+        Handler.reload_token = None
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        os.unlink(cls.users_path)
+
+    AUTH = {"Authorization": "Bearer tok"}
+
+    def test_get_mcp_is_405(self):
+        status, _, _ = _request(self.port, "GET", "/mcp")
+        self.assertEqual(status, 405)
+
+    def test_unknown_path_is_404(self):
+        status, _, _ = _request(self.port, "GET", "/nope")
+        self.assertEqual(status, 404)
+
+    def test_401_has_www_authenticate(self):
+        status, headers, _ = _request(self.port, "POST", "/mcp", body=b"{}")
+        self.assertEqual(status, 401)
+        self.assertIn("Bearer", headers.get("WWW-Authenticate", ""))
+
+    def test_non_object_json_is_400(self):
+        status, _, _ = _request(self.port, "POST", "/mcp", self.AUTH, b"[1,2]")
+        self.assertEqual(status, 400)
+
+    def test_garbage_json_is_400(self):
+        status, _, _ = _request(self.port, "POST", "/mcp", self.AUTH, b"\xff\xfe not json")
+        self.assertEqual(status, 400)
+
+    def test_bad_content_length_is_400(self):
+        status, _, _ = _request(self.port, "POST", "/mcp", dict(self.AUTH, **{"Content-Length": "abc"}))
+        self.assertEqual(status, 400)
+
+    def test_oversize_body_is_413_without_reading_it(self):
+        headers = dict(self.AUTH, **{"Content-Length": str(MAX_BODY_BYTES + 1)})
+        status, _, _ = _request(self.port, "POST", "/mcp", headers)
+        self.assertEqual(status, 413)
+
+
+class TestAdminReload(unittest.TestCase):
+    """POST /admin/reload: off by default, token-gated, keeps the old mapping
+    when users.json is bad. Parity with rust/server."""
+
+    SECRET = "reload-secret"
+
+    def setUp(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            f.write(json.dumps([{"mcp_token": "old", "name": "Old", "lava_url": "https://a.invalid", "lava_token": "L"}]))
+            self.users_path = f.name
+        Handler.store = load_user_store(self.users_path)
+        Handler.reload_token = self.SECRET
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        Handler.reload_token = None
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        os.unlink(self.users_path)
+
+    def _reload(self, token=SECRET, method="POST"):
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        return _request(self.port, method, "/admin/reload", headers)
+
+    def test_disabled_without_token_looks_like_404(self):
+        Handler.reload_token = None
+        status, _, _ = self._reload()
+        self.assertEqual(status, 404)
+
+    def test_non_post_is_405(self):
+        self.assertEqual(self._reload(method="GET")[0], 405)
+
+    def test_missing_and_wrong_token_are_401(self):
+        self.assertEqual(self._reload(token=None)[0], 401)
+        self.assertEqual(self._reload(token="wrong")[0], 401)
+
+    def test_reload_picks_up_new_user_without_restart(self):
+        with open(self.users_path, "w") as f:
+            json.dump([
+                {"mcp_token": "old", "name": "Old", "lava_url": "https://a.invalid", "lava_token": "L"},
+                {"mcp_token": "new", "name": "New", "lava_url": "https://b.invalid", "lava_token": "M"},
+            ], f)
+        status, _, body = self._reload()
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"reloaded": True, "user_count": 2})
+        self.assertIsNotNone(Handler.store.lookup("new"))
+
+    def test_bad_edit_keeps_previous_mapping(self):
+        with open(self.users_path, "w") as f:
+            f.write("not json")
+        status, _, body = self._reload()
+        self.assertEqual(status, 500)
+        self.assertFalse(json.loads(body)["reloaded"])
+        self.assertIsNotNone(Handler.store.lookup("old"))
+
+
+class TestLavaClientSafety(unittest.TestCase):
+    """Parity with the Rust client: no redirects, body cap, token scrub.
+    Uses a real loopback HTTP server, not mocks, because the redirect
+    behavior lives inside urllib."""
+
+    def _serve(self, handler_cls):
+        import http.server, threading
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), handler_cls)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        return httpd.server_address[1]
+
+    def test_redirect_is_not_followed_and_token_not_forwarded(self):
+        import http.server
+        seen = []
+
+        class Target(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.headers.get("Authorization"))
+                self.send_response(200); self.send_header("Content-Length", "0"); self.end_headers()
+            def log_message(self, *a): pass
+
+        target_port = self._serve(Target)
+
+        class Redirector(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{target_port}/steal")
+                self.send_header("Content-Length", "0"); self.end_headers()
+            def log_message(self, *a): pass
+
+        port = self._serve(Redirector)
+        status, _, err = LavaClient(f"http://127.0.0.1:{port}", "secret").do("GET", "/jobs/")
+        self.assertIsNone(err)
+        self.assertEqual(status, 302)
+        self.assertEqual(seen, [], "redirect target must never be contacted")
+
+    def test_body_is_capped(self):
+        import http.server, lava_client
+
+        class Big(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = b"x" * 1000
+                self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+                self.wfile.write(body)
+            def log_message(self, *a): pass
+
+        port = self._serve(Big)
+        with patch.object(lava_client, "MAX_BODY_BYTES", 10):
+            _, text, _ = LavaClient(f"http://127.0.0.1:{port}", "t").do("GET", "/jobs/")
+        self.assertEqual(len(text), 10)
+
+    def test_transport_error_is_scrubbed_of_token(self):
+        client = LavaClient("https://lava.example.org", "s3cret")
+        with patch.object(client, "_urlopen", side_effect=RuntimeError("bad header Token s3cret")):
+            status, _, err = client.do("GET", "/jobs/")
+        self.assertEqual(status, 0)
+        self.assertNotIn("s3cret", err)
+        self.assertIn("<redacted>", err)
 
 
 if __name__ == "__main__":

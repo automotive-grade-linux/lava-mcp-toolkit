@@ -140,5 +140,67 @@ class TestHandleRPC(unittest.TestCase):
         self.assertFalse(result["isError"])
 
 
+class TestLavaClientSafety(unittest.TestCase):
+    """Parity with the Rust client: no redirects, body cap, token scrub.
+    Uses a real loopback HTTP server, not mocks, because the redirect
+    behavior lives inside urllib."""
+
+    def _serve(self, handler_cls):
+        import http.server, threading
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), handler_cls)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        return httpd.server_address[1]
+
+    def test_redirect_is_not_followed_and_token_not_forwarded(self):
+        import http.server
+        seen = []
+
+        class Target(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.headers.get("Authorization"))
+                self.send_response(200); self.send_header("Content-Length", "0"); self.end_headers()
+            def log_message(self, *a): pass
+
+        target_port = self._serve(Target)
+
+        class Redirector(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{target_port}/steal")
+                self.send_header("Content-Length", "0"); self.end_headers()
+            def log_message(self, *a): pass
+
+        port = self._serve(Redirector)
+        status, _, err = LavaClient(f"http://127.0.0.1:{port}", "secret").do("GET", "/jobs/")
+        self.assertIsNone(err)
+        self.assertEqual(status, 302)
+        self.assertEqual(seen, [], "redirect target must never be contacted")
+
+    def test_body_is_capped(self):
+        import http.server, lava_client
+
+        class Big(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = b"x" * 1000
+                self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+                self.wfile.write(body)
+            def log_message(self, *a): pass
+
+        port = self._serve(Big)
+        with patch.object(lava_client, "MAX_BODY_BYTES", 10):
+            _, text, _ = LavaClient(f"http://127.0.0.1:{port}", "t").do("GET", "/jobs/")
+        self.assertEqual(len(text), 10)
+
+    def test_transport_error_is_scrubbed_of_token(self):
+        client = LavaClient("https://lava.example.org", "s3cret")
+        with patch.object(client, "_urlopen", side_effect=RuntimeError("bad header Token s3cret")):
+            status, _, err = client.do("GET", "/jobs/")
+        self.assertEqual(status, 0)
+        self.assertNotIn("s3cret", err)
+        self.assertIn("<redacted>", err)
+
+
 if __name__ == "__main__":
     unittest.main()

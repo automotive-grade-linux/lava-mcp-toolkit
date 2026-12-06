@@ -2,7 +2,7 @@
 
 Multi-tenant MCP server for LAVA, HTTP transport (`http.server.ThreadingHTTPServer`).
 Pure standard library — no `pip install`, Python 3.10+. Functionally identical
-to `../../.ATTIC/go/server`.
+to `../../rust/server` (same routes, status codes, limits and tools).
 
 ## Layout (TDD-friendly)
 - `lava_client.py`, `tools.py` — shared with `../stdio`.
@@ -11,11 +11,11 @@ to `../../.ATTIC/go/server`.
 - `rpc.py` — multi-user dispatch (`handle_rpc`, `call_tool_as_user`),
   including `lava_whoami`.
 - `main.py` — `bearer_token()` extracted as a pure function; `Handler` is a
-  thin `BaseHTTPRequestHandler`.
+  thin `BaseHTTPRequestHandler` (routing, auth, input limits, `/admin/reload`).
 - `test_lava_mcp_server.py` — mix of pure unit tests (mapping validation,
-  bearer parsing, whoami-never-leaks-token) and one real integration test
-  that starts `ThreadingHTTPServer` on an ephemeral port and drives it with
-  actual HTTP requests over loopback.
+  bearer parsing, whoami-never-leaks-token) and real integration tests
+  that start `ThreadingHTTPServer` on an ephemeral port and drive it with
+  actual HTTP requests over loopback (routing, 400/405/413, `/admin/reload`).
 
 ## Test
 ```
@@ -33,6 +33,21 @@ python3 -m unittest discover -v
 3. `POST /mcp` with `Authorization: Bearer <mcp_token>` per call. `GET /healthz`
    for liveness. Put TLS termination (nginx/caddy) in front if reachable
    outside localhost — this server speaks plain HTTP only.
+
+## Hot reload (no restart)
+
+Set `LAVA_MCP_RELOAD_TOKEN` to enable `POST /admin/reload`. Without it the
+route answers `404`, as if it did not exist. After editing `users.json`:
+```
+curl -X POST -H "Authorization: Bearer <reload-secret>" http://127.0.0.1:8787/admin/reload
+# {"reloaded":true,"user_count":4}
+```
+A malformed file gives `500` and the previous mapping stays active.
+
+## Limits
+Request bodies above 10 MiB get `413` (not read); a client that stalls for
+30 s on a socket read is dropped; outbound LAVA calls time out after 60 s,
+do not follow redirects, and read at most 32 MiB of response.
 
 ## Tools exposed
 `lava_whoami` + all tools from `../stdio`.
