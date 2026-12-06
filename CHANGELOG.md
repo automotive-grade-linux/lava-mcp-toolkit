@@ -6,6 +6,21 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+### Changed
+- Go and C++ ports moved to `.ATTIC/` (with their docs and SBOMs); they are
+  no longer built, tested or released. Active languages: Python, Rust.
+- Rust `stdio`/`server`: replaced the `curl` subprocess with an in-process
+  `ureq` + rustls client, so the LAVA token never appears in a process
+  argument list (`ps`). Redirects are no longer followed, requests time out
+  after 60 s, response bodies are capped at 32 MiB, and TLS uses bundled CA
+  roots instead of the system trust store.
+- Fixed a test race in `rust/server` (`handler::tests::store_with` used one
+  temp file per process, so parallel tests deleted each other's file).
+- `rust/server` Docker image no longer installs `curl`; the health check
+  uses bash `/dev/tcp`.
+- Docs corrected: hot reload exists only in `rust/server`; test counts;
+  `lava_whoami` returns `mcp_name`; `lava-skill.md` examples match templates.
+
 ### Added
 - `.github/workflows/ci.yml`: PR/push CI running every language's build +
   test suite, plus Docker/Caddy config validation, SPDX header checks, and

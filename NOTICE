@@ -6,7 +6,7 @@ See the LICENSE file for the full license text.
 
 This product includes/uses the following build-time third-party software.
 None of it is vendored (copied) into this repository; it is fetched by the
-respective package manager (cargo / the platform's C++ package manager) at
+respective package manager (cargo) at
 build time. Listed here for attribution per Apache-2.0 Section 4(d) and for
 software-composition transparency (see also sbom/).
 
@@ -18,16 +18,13 @@ software-composition transparency (see also sbom/).
     https://github.com/serde-rs/json
     License: MIT OR Apache-2.0
 
-  nlohmann/json (C++)
-    https://github.com/nlohmann/json
-    License: MIT
-
-The following external programs are invoked as subprocesses at runtime
-(Rust and C++ variants only) but are never linked or redistributed:
-
-  curl
-    https://curl.se/
-    License: curl license (MIT/X derivative)
+  ureq (Rust) and its transitive dependencies, including rustls and
+  webpki-roots (bundled CA trust roots)
+    https://github.com/algesten/ureq
+    License: MIT OR Apache-2.0 (ureq). Transitive crates (71 in total, see
+    rust/*/Cargo.lock) are MIT/Apache-2.0, Unicode-3.0, ISC, BSD-3-Clause,
+    Unlicense, Apache-2.0 AND ISC (ring); webpki-roots (bundled CA
+    certificates) is CDLA-Permissive-2.0.
 
 The following container base images are used by docker-compose.yml, pulled
 at build/run time and not redistributed as part of this repository:

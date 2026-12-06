@@ -1,10 +1,10 @@
 # Contributing
 
-Thanks for considering a contribution. This project spans four language
-implementations of the same protocol — the goal of any change is to keep
+Thanks for considering a contribution. This project spans two language
+implementations (Python, Rust; Go and C++ are retired in `.ATTIC/`) of the same protocol — the goal of any change is to keep
 them behaviorally identical unless there's a documented, deliberate reason
 for one to differ (see `docs/architecture.md` for the reasons that already
-exist, e.g. curl-subprocess in Rust/C++).
+exist, e.g. Rust uses the `ureq` HTTPS client where Python uses `urllib`).
 
 ## Before you start
 
@@ -35,17 +35,11 @@ unit-tested vs. integration-tested):
 Before opening a PR, run the full suite for whatever you touched:
 
 ```
-# Go
-cd go/stdio && go test ./... -v && cd ../server && go test ./... -v
-
 # Python
 cd python/stdio && python3 -m unittest discover -v && cd ../server && python3 -m unittest discover -v
 
 # Rust (note: build on local disk, not a FUSE/network mount -- see docs/troubleshooting.md)
 cd rust/stdio && cargo test && cd ../server && cargo test
-
-# C++
-cd cpp/stdio && make test && cd ../server && make test
 ```
 
 If you touch `docker-compose.yml`, `Caddyfile`, or the Dockerfile, at least
@@ -63,19 +57,12 @@ hand-copying headers.
 
 ## Style, per language
 
-- **Go**: `gofmt -w` and `go vet ./...` before committing; no linter config
-  beyond that.
 - **Python**: stdlib only, no new third-party runtime dependencies without a
   strong reason (and if there is one, update `sbom/python.cdx.json`).
-- **Rust**: `cargo fmt` is not currently enforced in CI (there is no CI yet)
+- **Rust**: `cargo fmt` is not currently enforced in CI (CI does not run it)
   but please run it anyway; keep new dependencies to build-time-only crates
   unless you have a concrete reason otherwise, and update
   `sbom/rust.cdx.json` if you add one.
-- **C++**: C++17, no new dependencies beyond `nlohmann-json` without
-  discussing it first (adding a second header-only library is fine; adding
-  a heavyweight framework is the kind of thing that needs a design
-  conversation, since it changes the "just a compiler + one header"
-  installation story documented in `cpp/stdio/README.md`).
 
 ## Documentation
 

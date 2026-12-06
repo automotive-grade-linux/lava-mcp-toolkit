@@ -2,7 +2,7 @@
 
 Single-identity MCP server for LAVA, stdio transport. Pure standard library
 (`json`, `urllib`) — no `pip install`, Python 3.10+. Functionally identical to
-`../../go/stdio`.
+`../../.ATTIC/go/stdio`.
 
 ## Layout (TDD-friendly)
 - `lava_client.py` — `LavaClient` + pure helpers `build_url`/`format_result`.

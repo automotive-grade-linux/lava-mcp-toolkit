@@ -7,7 +7,7 @@ which keep the token out of the model's context:
 
 | Method | Where the token lives | Best for |
 |---|---|---|
-| **MCP tool** (this repo's `go/`, `python/`, `rust/`, `cpp/`) | Server-side env var or `users.json`, never in the conversation | An agent driving LAVA autonomously across a session |
+| **MCP tool** (this repo's `python/`, `rust/`) | Server-side env var or `users.json`, never in the conversation | An agent driving LAVA autonomously across a session |
 | **`lavacli`** (third-party CLI) | `~/.config/lavacli.yaml` | A human or script preferring a polished CLI, XML-RPC under the hood |
 | **Direct `curl`** (`scripts/`) | Env var or `~/.config/lava/token` file | One-off terminal use, CI steps, or when nothing else is installed |
 
@@ -121,12 +121,13 @@ the preceding boot unless another `deploy`/`boot` pair resets the device first.
 - deploy:
     to: tmpfs
     images:
-      rootfs:
-        image_arg: -drive format=raw,file={rootfs}
-        url: https://example.org/agl-images/agl-demo-platform-qemux86-64.wic.xz
       kernel:
         image_arg: -kernel {kernel}
         url: https://example.org/agl-images/bzImage
+      rootvd:
+        image_arg: -drive format=raw,file={rootvd}
+        url: https://example.org/agl-images/agl-demo-platform-qemux86-64.wic.xz
+        compression: xz
 ```
 For real hardware it's typically `to: tftp` or `to: nbd`/`to: sata`/`to: usb`, each with
 its own required sub-keys — check the device-type template on the instance
@@ -243,7 +244,7 @@ run:
     - "lava-test-case dbus-check --shell dbus-send --system --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames"
 
 parse:
-  pattern: "^(?P<test_case_id>[\\w-]+)\\s+:\\s+(?P<r>PASS|FAIL)$"
+  pattern: "^(?P<test_case_id>[\\w-]+)\\s*:\\s*(?P<result>PASS|FAIL)$"
 ```
 
 Rules that matter:
@@ -330,16 +331,15 @@ curl -sS -X POST -H "Authorization: Token $LAVA_TOKEN" \
 ```
 lava-toolkit/
 ├── LICENSE, NOTICE, SECURITY.md, CONTRIBUTING.md, CHANGELOG.md
-├── docker-compose.yml, Caddyfile, .env.example, config/   containerized server + optional HTTPS
+├── docker-compose.yml, .env.example, deploy/caddy/, config/   containerized server + optional HTTPS
 ├── sbom/                  software bill of materials, per language
 ├── lava-skill.md          this file
 ├── docs/                  architecture, deployment, docker, testing, security, licensing, CRA, troubleshooting
 ├── templates/             job + test-definition YAML templates
 ├── scripts/               curl-based helpers + lavacli config example
-├── go/{stdio,server}      MCP servers, Go
 ├── python/{stdio,server}  MCP servers, Python
 ├── rust/{stdio,server}    MCP servers, Rust (server variant also runs in docker-compose.yml)
-└── cpp/{stdio,server}     MCP servers, C++
+└── .ATTIC/                retired Go and C++ ports (unmaintained)
 ```
 Each language/variant folder has its own `README.md` with build/run/test
 instructions specific to it. `docs/deployment.md` has the decision table for

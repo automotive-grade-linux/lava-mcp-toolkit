@@ -5,7 +5,7 @@ Tools for driving a [LAVA](https://docs.lavasoftware.org/lava/) instance
 terminal — without ever putting a LAVA credential in the agent's context.
 
 CI/release status: see `docs/ci-cd.md` for how the pipeline works (short
-version: every PR is built+tested in all four languages before it can
+version: every PR is built+tested in both languages before it can
 merge; releases are cut by pushing a `v*.*.*` tag and require a human
 approval click before anything is actually published).
 
@@ -15,10 +15,10 @@ approval click before anything is actually published).
 definitions, error conventions) and explains the three ways to reach LAVA
 that this repo provides:
 
-1. **MCP servers** — `go/`, `python/`, `rust/`, `cpp/`, each with a `stdio`
-   (single local identity) and `server` (multi-user HTTP) variant. All four
-   languages implement the identical tool set; pick based on what's easiest
-   to build/deploy in your environment.
+1. **MCP servers** — `python/` and `rust/`, each with a `stdio`
+   (single local identity) and `server` (multi-user HTTP) variant. Both
+   languages implement the identical tool set. (Go and C++ ports are kept,
+   unmaintained, in `.ATTIC/`.)
 2. **`lavacli`** — config example in `scripts/lavacli.yaml.example`.
 3. **Direct `curl`** — helper scripts in `scripts/`.
 
@@ -38,27 +38,25 @@ lava-toolkit/
 ├── deploy/caddy/Caddyfile   TLS-termination reverse-proxy config (see docs/docker.md)
 ├── config/                  bind-mounted into the container; users.example.json here
 ├── sbom/                    CycloneDX software bill of materials, per language
+├── .ATTIC/                  retired Go and C++ ports + their docs (docs/, sbom/); not built or tested
 ├── lava-skill.md            LAVA API reference + how to use each access method
 ├── docs/
-│   ├── architecture.md      how the pieces fit together, and why curl-subprocess in Rust/C++
+│   ├── architecture.md      how the pieces fit together, and why Rust uses an in-process HTTPS client
 │   ├── deployment.md        which language/variant to pick, systemd/nginx examples
 │   ├── docker.md            container setup walkthrough (Caddy vs nginx+certbot, hot reload)
 │   ├── ci-cd.md             CI pipeline + tag-based release process, explained in full
 │   ├── testing.md           what's tested, how, and how to add more
-│   ├── security.md          token handling, threat model, subprocess-argv safety
+│   ├── security.md          token handling, threat model, why tokens never reach argv
 │   ├── licensing.md         Apache-2.0 audit findings
 │   ├── cra-compliance.md    EU Cyber Resilience Act artifact mapping (not legal advice)
 │   └── troubleshooting.md   build/runtime/LAVA-side problems and fixes
 ├── templates/                ready-to-fill job + test-definition YAML, plus examples/
 ├── scripts/                  lava-env.sh / lava-submit.sh / lava-poll.sh / lavacli.yaml.example / github-setup.sh
-├── go/{stdio,server}/         MCP server, Go      — 25 tests
 ├── python/{stdio,server}/     MCP server, Python  — 32 tests
-├── rust/{stdio,server}/       MCP server, Rust    — 59 tests (45 in server: includes hot-reload)
-└── cpp/{stdio,server}/        MCP server, C++     — 36 tests
+└── rust/{stdio,server}/       MCP server, Rust    — 66 tests (45 in server: includes hot-reload)
 ```
 
-159 tests total across the four languages (152 original + 7 for the Rust
-server's hot-reload endpoint), each including at least one real integration
+98 tests total across both languages, each including at least one real integration
 test (real socket / real HTTP client-server pair), not just mocked unit
 tests. See `docs/testing.md` for the breakdown and philosophy.
 
@@ -77,7 +75,7 @@ to hot-reload `users.json` without restarting: `docs/docker.md`.
 
 **One command to build/test everything you have a toolchain for:**
 ```
-make build   # builds Go/Python/Rust/C++, skipping (with a message) any missing compiler
+make build   # builds Python/Rust, skipping (with a message) any missing compiler
 make test    # same, but runs each language's test suite
 make help    # full list of targets, including per-language ones
 ```
@@ -89,12 +87,12 @@ LAVA_URL=https://lava.automotivelinux.org LAVA_TOKEN=<token> python3 main.py
 # register with your MCP client per python/stdio/README.md
 ```
 
-**Shared server, several people, Go (single static-ish binary):**
+**Shared server, several people, Rust (single binary, hot-reloadable users):**
 ```
-cd go/server
+cd rust/server
 cp users.example.json users.json   # fill in real tokens, chmod 600
-go build -o lava-mcp-server .
-LAVA_MCP_USERS_FILE=users.json ./lava-mcp-server
+cargo build --release
+LAVA_MCP_USERS_FILE=users.json ./target/release/lava-mcp-server
 ```
 
 **No MCP client at all, just a terminal:**

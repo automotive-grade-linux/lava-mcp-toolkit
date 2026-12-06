@@ -44,14 +44,13 @@ does **not** create a release; someone has to deliberately cut a tag.
    object it optionally creates at that point is *not* what the workflow
    relies on; the workflow creates its own release object once it runs.)
 
-3. **`build-go` / `build-rust` / `build-cpp` run automatically**, in
-   parallel, each compiling that language's `stdio`+`server` binaries and
+3. **`build-rust` runs automatically**, compiling the `stdio`+`server` binaries and
    uploading them as *workflow-run* artifacts — visible only inside that
    Actions run to people with repo access, not published anywhere public
    yet.
 
-4. **`package` runs next**, once all three builds finish: downloads all
-   three artifact sets, adds a source tarball for Python (nothing to
+4. **`package` runs next**, once the build finishes: downloads the
+   artifact set, adds a source tarball for Python (nothing to
    compile there), copies in `sbom/*.cdx.json`, and generates
    `SHA256SUMS.txt` over everything. Still nothing public.
 
@@ -122,7 +121,7 @@ until a designated person approves. That's why the gate lives on the
 
 ## What CI actually checks (`ci.yml`)
 
-One job per language (`go`, `python`, `rust`, `cpp`) builds and runs that
+One job per language (`python`, `rust`) builds and runs that
 language's full test suite (see `docs/testing.md` for what those cover),
 plus:
 - `docker-and-caddy-config`: `docker compose config` (catches YAML/variable
@@ -148,8 +147,8 @@ plus:
 
 ## Local rehearsal
 
-Every build step in `release.yml` is just the same `go build` / `cargo
-build --release` / `make` commands documented in each language's own
+Every build step in `release.yml` is just the same `cargo
+build --release` commands documented in each language's own
 `README.md` — you can run any of them locally before ever pushing a tag if
-you want to sanity-check a change. `make build` at the repo root does all
-three in one go (see the top-level `Makefile`).
+you want to sanity-check a change. `make build` at the repo root does both
+languages in one go (see the top-level `Makefile`).

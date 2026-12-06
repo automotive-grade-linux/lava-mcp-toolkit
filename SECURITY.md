@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-If you find a security issue in any part of this toolkit (any of the four
+If you find a security issue in any part of this toolkit (either of the two
 MCP server implementations, the Docker/Caddy setup, or the helper scripts),
 please report it privately rather than opening a public issue, so there's
 time to fix it before it's public knowledge:
@@ -35,14 +35,14 @@ service via oversized request").
 
 ## What's out of scope
 
-- Vulnerabilities in LAVA itself, `lavacli`, `curl`, `caddy`, or base Docker
+- Vulnerabilities in LAVA itself, `lavacli`, `caddy`, or base Docker
   images — report those upstream, though a note here linking to the
   upstream report is still welcome so other users of this toolkit know.
 - Issues that require an attacker to already have a valid MCP token or
   LAVA token for the specific identity being attacked (that's the trust
   boundary this toolkit assumes — see `docs/security.md`'s threat model).
 - Missing hardening that's already documented as a known limitation (e.g.
-  "the C++/Rust HTTP servers don't support keep-alive" is a known,
+  "the Rust HTTP server doesn't support keep-alive" is a known,
   documented design trade-off, not a vulnerability).
 
 ## Supported versions
@@ -68,9 +68,10 @@ These are intentional and documented, listed here so a report isn't needed
 for them:
 - `/admin/reload` (Rust server) is disabled unless `LAVA_MCP_RELOAD_TOKEN` is
   explicitly set, and returns `404` (not `401`) when disabled.
-- `lava_whoami` never returns a LAVA token, by construction, in every
-  language implementation.
-- Rust/C++ shell out to `curl` via argv arrays, never a shell string.
-- None of the four `server` implementations terminate TLS themselves —
+- `lava_whoami` never returns a LAVA token, by construction, in both
+  language implementations.
+- Rust sends LAVA requests in-process (`ureq` + rustls): the LAVA token is never
+  in a process argument list, so `ps` cannot show it.
+- Neither `server` implementation terminate TLS themselves —
   that's intentionally left to a reverse proxy (see `docs/deployment.md`,
   `docker-compose.yml`'s optional Caddy profile).

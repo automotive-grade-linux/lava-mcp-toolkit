@@ -33,8 +33,8 @@ against:
 
 What it does **not** protect against (out of scope, needs surrounding infra):
 - Network eavesdropping between the MCP caller and the server — put TLS in
-  front (see `docs/deployment.md`), since none of the four `server`
-  implementations terminate TLS themselves.
+  front (see `docs/deployment.md`), since neither `server`
+  implementation terminate TLS themselves.
 - A compromised `users.json` file on disk — it contains LAVA tokens in
   plaintext by design (this toolkit doesn't implement a secrets-manager
   integration); protect it with filesystem permissions and treat it like any
@@ -43,22 +43,20 @@ What it does **not** protect against (out of scope, needs surrounding infra):
   own per-device/per-devicetype submit permissions still apply; this toolkit
   is a transport, not an authorization layer on top of LAVA's.
 
-## curl-subprocess argument safety (Rust, C++)
+## Token never in a process argument list (Rust)
 
-Both languages build the `curl` invocation as an **argv array** passed
-directly to `execvp`/`std::process::Command`, never as an interpolated shell
-string. A job ID, hostname, or query parameter containing shell metacharacters
-(`; | & $(...)` etc.) is passed to curl as a literal argument, not
-interpreted by a shell — there is no shell in the child process at all. This
-is the same reasoning as "always use parameterized SQL queries," applied to
-subprocess invocation.
+The Rust client sends requests in-process (`ureq` + rustls), so the LAVA
+token is only a header value in memory. It is never passed to a subprocess,
+and therefore cannot be read with `ps` or `/proc/<pid>/cmdline`. Redirects
+are not followed (the token cannot be forwarded to another host), and
+transport error messages are scrubbed of the token before they are returned.
 
 ## Copyright/licensing note on dependencies
 
-- Go/Python: no third-party runtime dependencies at all.
-- Rust: `serde`/`serde_json` (MIT/Apache-2.0), build-time only.
-- C++: `nlohmann-json` (MIT), a build-time header dependency you install via
-  your platform's package manager (not vendored into this repo).
+- Python: no third-party runtime dependencies at all.
+- Rust: `serde_json` and `ureq` (rustls) plus their transitive crates; the
+  full, current list is in `rust/*/Cargo.lock` (SBOM regeneration pending,
+  see `sbom/README.md`).
 
-None of these introduce network calls, telemetry, or anything beyond JSON
-parsing/serialization.
+Beyond the LAVA calls themselves, none of these introduce network calls or
+telemetry.

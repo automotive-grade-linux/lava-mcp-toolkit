@@ -2,7 +2,7 @@
 
 Multi-tenant MCP server for LAVA, HTTP transport (`http.server.ThreadingHTTPServer`).
 Pure standard library — no `pip install`, Python 3.10+. Functionally identical
-to `../../go/server`.
+to `../../.ATTIC/go/server`.
 
 ## Layout (TDD-friendly)
 - `lava_client.py`, `tools.py` — shared with `../stdio`.

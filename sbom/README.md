@@ -4,35 +4,26 @@ Machine-readable Software Bill of Materials, one per language
 implementation, in [CycloneDX](https://cyclonedx.org/) JSON format
 (spec version 1.5). These list **build-time** dependencies only — see
 `NOTICE` and `docs/licensing.md` at the repo root for the same information
-narratively, and `docs/architecture.md` for why `curl` is a *runtime*
-dependency (invoked as a subprocess) rather than a linked component, so it
-appears under `externalReferences` rather than `components`.
+narratively, and `docs/architecture.md` for why Rust uses an in-process HTTPS client.
+The retired Go and C++ SBOMs live in `.ATTIC/sbom/`.
 
 | File | Covers | Components |
 |---|---|---|
-| `go.cdx.json` | `go/stdio`, `go/server` | none — zero third-party deps |
 | `python.cdx.json` | `python/stdio`, `python/server` | none — zero third-party deps |
-| `rust.cdx.json` | `rust/stdio`, `rust/server` | `serde`, `serde_json` (both MIT OR Apache-2.0) |
-| `cpp.cdx.json` | `cpp/stdio`, `cpp/server` | `nlohmann-json` (MIT) |
+| `rust.cdx.json` | `rust/stdio`, `rust/server` | **OUTDATED**: lists only `serde`, `serde_json`; since the switch to `ureq` (rustls) it must be regenerated with `cargo cyclonedx` |
 
 ## Regenerating
 
 These were hand-authored against the pinned versions in each language's
 lockfile/package manager at the time of writing (`rust/*/Cargo.lock` for the
-Rust one; the C++ one reflects whatever `nlohmann-json3-dev` version your
-distro ships — pin a specific version yourself if you need
-reproducibility beyond "whatever apt/brew gives you today").
+Rust one).
 
 If your dependency versions drift and you want to regenerate rather than
 hand-edit:
 - Rust: `cargo cyclonedx` (from the `cargo-cyclonedx` crate) can generate
   one from `Cargo.lock` directly.
-- Go/Python: there's nothing to generate — no third-party deps — but if
-  that ever changes, `cyclonedx-gomod` / `cyclonedx-py` are the standard
-  tools.
-- C++: no dependency manager here to introspect automatically (headers are
-  installed via the OS package manager); update `cpp.cdx.json`'s version
-  field by hand when you bump the required `nlohmann-json` version.
+- Python: there's nothing to generate — no third-party deps — but if
+  that ever changes, `cyclonedx-py` is the standard tool.
 
 ## Container image SBOMs
 
