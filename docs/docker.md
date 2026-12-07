@@ -85,6 +85,10 @@ unauthorized caller.
 
 ## Adding or removing an MCP user (no restart)
 
+`RELOAD_TOKEN` in `.env` is passed to the container as
+`LAVA_MCP_RELOAD_TOKEN` by `docker-compose.yml`; that is the variable the
+Rust server reads (the Python server reads the same variable).
+
 ```
 # edit config/users.json to add/remove/change an entry
 curl -X POST -H "Authorization: Bearer $RELOAD_TOKEN" http://127.0.0.1:8787/admin/reload

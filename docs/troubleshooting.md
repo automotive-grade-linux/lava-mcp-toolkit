@@ -8,16 +8,6 @@ You're building on a filesystem that doesn't allow executing files from it
 there first. This isn't a code bug; `cargo`/`rustc` genuinely need to execute
 intermediate binaries during compilation.
 
-**C++: `fatal error: nlohmann/json.hpp: No such file or directory`.**
-Install the dev package: `apt install nlohmann-json3-dev` (Debian/Ubuntu),
-`dnf install json-devel` (Fedora), `brew install nlohmann-json` (macOS).
-
-**Go: `go.sum` missing / module errors.**
-There shouldn't be any — the Go implementations have zero third-party
-dependencies. If you see module errors, check you're running `go build`
-from inside `go/stdio` or `go/server` (each has its own `go.mod`), not from
-the repo root.
-
 ## Runtime issues
 
 **`lava-mcp-stdio: LAVA_URL and LAVA_TOKEN must be set in the environment`**
@@ -26,10 +16,13 @@ whatever launched it (your MCP client's config, or your shell). Check the
 `env` block in your MCP client config, not your interactive shell's env —
 GUI-launched apps often don't inherit your shell's exported variables.
 
-**Rust/C++: `request error: failed to spawn curl` / `curl exec failed`.**
-`curl` isn't on `PATH` for the process. Confirm with `which curl` in the
-same environment the server/process runs in (not just your interactive
-shell — a systemd service, for instance, has its own `PATH`).
+**Rust: `request error: request failed: ... (Connect/Tls/Timeout)`.**
+The in-process client could not reach LAVA: DNS failure, TLS handshake
+error, or the 60 s timeout. Test the same URL from the same host with
+`curl -sS <lava_url>/api/v0.2/jobs/`. Note: the Rust client uses bundled
+public CA roots, not the system trust store, so a LAVA behind a private CA
+fails the TLS handshake. A `3xx` status is returned as-is (redirects are
+not followed): fix `LAVA_URL` to the final `https://` address.
 
 **Server variant: every call returns 401.**
 Check, in order: (1) you're sending `Authorization: Bearer <mcp_token>`, not
@@ -37,7 +30,8 @@ Check, in order: (1) you're sending `Authorization: Bearer <mcp_token>`, not
 the token in your request matches an `mcp_token` value in `users.json`
 exactly (no trailing whitespace/newline — a common `echo` vs `printf`
 mistake when writing the file by hand); (3) you restarted the server after
-editing `users.json` — none of the four implementations hot-reload it.
+editing `users.json`, or called `POST /admin/reload` (needs
+`LAVA_MCP_RELOAD_TOKEN` on the server).
 
 **Server variant: `lava_whoami` works but every other tool fails.**
 `lava_whoami` never talks to LAVA — it only echoes the mapping. If every
@@ -78,7 +72,3 @@ The integration tests bind to `127.0.0.1:0` (ephemeral port) specifically to
 avoid port conflicts between runs — if one hangs, check for a stale process
 from a previous manual run still holding a fixed port you might have
 hardcoded while debugging. None of the committed tests use a fixed port.
-
-**Rust/C++ integration tests fail in CI but pass locally.**
-They need a working `curl` binary in the CI image's `PATH`, same as the
-runtime requirement above.

@@ -4,6 +4,7 @@
 //! JSON-RPC / MCP method dispatch, independent of the stdio transport loop.
 
 use crate::lava_client::LavaClient;
+use crate::prompts::{get_prompt, prompt_list, INSTRUCTIONS};
 use crate::tools::{call_tool, tool_list};
 use serde_json::{json, Value};
 
@@ -21,7 +22,8 @@ pub fn handle_rpc(client: &LavaClient, method: &str, params: &Value) -> (Option<
         "initialize" => (
             Some(json!({
                 "protocolVersion": "2024-11-05",
-                "capabilities": {"tools": {}},
+                "capabilities": {"tools": {}, "prompts": {}},
+                "instructions": INSTRUCTIONS,
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION}
             })),
             None,
@@ -39,6 +41,14 @@ pub fn handle_rpc(client: &LavaClient, method: &str, params: &Value) -> (Option<
                 })),
                 None,
             )
+        }
+        "prompts/list" => (Some(json!({"prompts": prompt_list()})), None),
+        "prompts/get" => {
+            let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            match get_prompt(name, params.get("arguments").unwrap_or(&json!({}))) {
+                Some(p) => (Some(p), None),
+                None => (None, Some(RpcError { code: -32602, message: format!("unknown prompt: {}", name) })),
+            }
         }
         "ping" => (Some(json!({})), None),
         other => (
@@ -77,6 +87,24 @@ mod tests {
         let (result, err) = handle_rpc(&client, "bogus/method", &json!({}));
         assert!(result.is_none());
         assert_eq!(err.unwrap().code, -32601);
+    }
+
+    /// initialize announces prompts and carries the usage instructions.
+    #[test]
+    fn initialize_announces_prompts_and_instructions() {
+        let client = LavaClient::new("https://unused.invalid", "tok");
+        let r = handle_rpc(&client, "initialize", &json!({})).0.unwrap();
+        assert!(r["capabilities"].get("prompts").is_some());
+        assert!(r["instructions"].as_str().unwrap().contains("lava_set_device_dictionary"));
+    }
+
+    /// prompts/get of an unknown name answers JSON-RPC invalid-params.
+    #[test]
+    fn unknown_prompt_is_invalid_params() {
+        let client = LavaClient::new("https://unused.invalid", "tok");
+        let (result, err) = handle_rpc(&client, "prompts/get", &json!({"name": "nope"}));
+        assert!(result.is_none());
+        assert_eq!(err.unwrap().code, -32602);
     }
 
     #[test]

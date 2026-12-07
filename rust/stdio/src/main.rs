@@ -12,12 +12,14 @@
 //!   LAVA_URL    e.g. https://lava.automotivelinux.org   (required)
 //!   LAVA_TOKEN  API token created in the LAVA web UI     (required)
 //!
-//! Requires the `curl` binary on PATH (used for outbound LAVA API calls).
+//! Outbound LAVA calls use an in-process HTTPS client (`ureq` + rustls);
+//! no `curl` binary is needed and the token never appears in a process argv.
 //!
 //! Build: cargo build --release
 //! Test:  cargo test
 
 mod lava_client;
+mod prompts;
 mod rpc;
 mod tools;
 

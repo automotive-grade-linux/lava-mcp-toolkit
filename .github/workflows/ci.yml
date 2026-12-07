@@ -25,31 +25,11 @@ permissions:
   contents: read
 
 jobs:
-  go:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.22"
-      - name: stdio
-        working-directory: go/stdio
-        run: |
-          go vet ./...
-          go build ./...
-          go test ./... -v
-      - name: server
-        working-directory: go/server
-        run: |
-          go vet ./...
-          go build ./...
-          go test ./... -v
-
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: stdio
@@ -66,8 +46,8 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - name: stdio
         working-directory: rust/stdio
         run: |
@@ -79,27 +59,10 @@ jobs:
           cargo build --release
           cargo test
 
-  cpp:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: install nlohmann-json
-        run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev
-      - name: stdio
-        working-directory: cpp/stdio
-        run: |
-          make
-          make test
-      - name: server
-        working-directory: cpp/server
-        run: |
-          make
-          make test
-
   docker-and-caddy-config:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: docker compose config
         env:
           RELOAD_TOKEN: ci-placeholder-token
@@ -119,8 +82,8 @@ jobs:
   licensing-and-templates:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: SPDX headers present on every source file
@@ -170,7 +133,7 @@ jobs:
   # branch protection settings.
   ci-summary:
     if: always()
-    needs: [go, python, rust, cpp, docker-and-caddy-config, licensing-and-templates]
+    needs: [python, rust, docker-and-caddy-config, licensing-and-templates]
     runs-on: ubuntu-latest
     steps:
       - name: fail if any dependency failed

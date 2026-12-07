@@ -5,8 +5,8 @@
 //!
 //! Multi-tenant: each caller authenticates with its own MCP token (Bearer);
 //! the server maps that token to a LAVA user/token via `users.json` and uses
-//! those credentials for the backend call (which shells out to `curl`, see
-//! `lava_client.rs`). LAVA tokens never reach the caller or the model.
+//! those credentials for the backend call (sent in-process over
+//! rustls, see `lava_client.rs`; the token is never in a process argv). LAVA tokens never reach the caller or the model.
 //!
 //! Env:
 //!   LAVA_MCP_USERS_FILE   path to JSON mapping file (default: ./users.json)
@@ -22,6 +22,7 @@
 mod handler;
 mod http;
 mod lava_client;
+mod prompts;
 mod rpc;
 mod tools;
 mod users;
@@ -31,6 +32,14 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use users::UserStore;
+
+/// Largest request body accepted (bytes); bigger ones get 413 and are not
+/// read. A job definition is a few KiB, so this is generous.
+const MAX_BODY_BYTES: usize = 10 * 1024 * 1024;
+
+/// How long a client may stall on one socket read before the connection is
+/// dropped, so a slow or silent client cannot hold a thread forever.
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Everything a connection-handling thread needs, bundled so it can be
 /// shared via a single `Arc` clone per connection instead of two.
@@ -43,6 +52,8 @@ struct AppState {
 /// routes it, and writes the response. Separated from `main` so the
 /// integration test can drive it directly against a real socket pair.
 fn serve_one_connection(mut stream: TcpStream, state: Arc<AppState>) {
+    // A timed-out read returns Err, which the loops below treat as "give up".
+    let _ = stream.set_read_timeout(Some(READ_TIMEOUT));
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];
 
@@ -77,6 +88,12 @@ fn serve_one_connection(mut stream: TcpStream, state: Arc<AppState>) {
         })
         .unwrap_or(0);
 
+    if content_length > MAX_BODY_BYTES {
+        let resp = build_response(413, "Payload Too Large", "text/plain", "payload too large");
+        let _ = stream.write_all(resp.as_bytes());
+        return;
+    }
+
     let body_have = buf.len() - (header_end + 4);
     let mut remaining = content_length.saturating_sub(body_have);
     while remaining > 0 {
@@ -103,6 +120,7 @@ fn serve_one_connection(mut stream: TcpStream, state: Arc<AppState>) {
         401 => "Unauthorized",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        413 => "Payload Too Large",
         500 => "Internal Server Error",
         _ => "Error",
     };
@@ -308,5 +326,29 @@ mod tests {
         let mut resp = String::new();
         stream.read_to_string(&mut resp).ok();
         resp
+    }
+
+    /// A request announcing a body above MAX_BODY_BYTES is refused with 413
+    /// before any of the body is read.
+    #[test]
+    fn oversize_content_length_is_413() {
+        let users_path = write_users_file(&[("tok", "U", "https://a.invalid", "L")]);
+        let store = UserStore::load(&users_path).unwrap();
+        let state = Arc::new(AppState { store, reload_token: None });
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            serve_one_connection(stream, state);
+        });
+
+        let req = format!(
+            "POST /mcp HTTP/1.1\r\nAuthorization: Bearer tok\r\nContent-Length: {}\r\n\r\n",
+            MAX_BODY_BYTES + 1
+        );
+        let resp = send_raw(port, &req);
+        handle.join().unwrap();
+        std::fs::remove_file(&users_path).unwrap();
+        assert!(resp.starts_with("HTTP/1.1 413"), "got: {}", resp);
     }
 }

@@ -2,7 +2,7 @@
 
 ## Audit result: no contradiction found
 
-All code in this toolkit (Go, Python, Rust, C++, shell scripts, Docker/Caddy
+All code in this toolkit (Python, Rust, shell scripts, Docker/Caddy
 config) was written from scratch for this project. The audit checked for
 three classes of problem and found none:
 
@@ -12,16 +12,16 @@ three classes of problem and found none:
    behavior — *facts about an interface*, not copyrightable expression, and
    nothing was copy-pasted from LAVA's, lavacli's, or AGL's source trees.
 2. **Copyleft (GPL/LGPL/AGPL) dependencies linked into the binaries.** None.
-   - Go, Python: zero third-party runtime dependencies.
-   - Rust: `serde` + `serde_json`, both dual-licensed **MIT OR Apache-2.0**
-     (build-time only) — permissive, compatible.
-   - C++: `nlohmann-json`, **MIT** (a build-time header dependency installed
-     via the platform package manager, not vendored into this repo) —
-     permissive, compatible.
-   - `curl` is invoked as an external **subprocess** (`execvp`/`Command`),
-     never linked against. Subprocess invocation of a separately-licensed
-     program is not "linking" in the copyleft sense regardless of curl's own
-     license (curl itself uses a permissive MIT/X-derivative license anyway).
+   - Python: zero third-party runtime dependencies.
+   - Rust: `serde_json` and `ureq` (rustls) plus transitive crates, all
+     fetched by cargo at build time and linked statically into the binary.
+     Audited from `Cargo.lock` (71 crates, `cargo metadata`, Rust 1.100.1):
+     MIT / Apache-2.0 (most), Unicode-3.0 (the ICU crates pulled in by
+     `url`), ISC (`rustls-webpki`, `untrusted`), BSD-3-Clause (`subtle`),
+     Unlicense OR MIT (`memchr`), Apache-2.0 AND ISC (`ring`), and
+     CDLA-Permissive-2.0 (`webpki-roots`, the bundled CA certificates).
+     No GPL/LGPL/AGPL/MPL. Re-run this check whenever `Cargo.lock` changes.
+   - The retired Go and C++ ports (`.ATTIC/`) are not part of this audit.
    - `lavacli` is referenced in documentation as a third-party tool users may
      already have installed; no lavacli code is included in this repo.
 3. **Contributor-asserted incompatible terms.** N/A — single author, no
@@ -43,7 +43,7 @@ Apache-2.0).
   dependencies' licenses (Apache-2.0 §4(d) recommends/requires carrying this
   forward in derivative distributions).
 - `SPDX-License-Identifier: Apache-2.0` headers added to every source file
-  (`.go`, `.py`, `.rs`, `.cpp`/`.hpp`, `.sh`) and every functional config
+  (`.py`, `.rs`, `.sh`; the retired `.ATTIC/` sources keep theirs) and every functional config
   file that supports comments (`Makefile`, `go.mod`, `Cargo.toml`,
   `Dockerfile`, `docker-compose.yml`, `Caddyfile`). Not added to files with
   no comment syntax (`.json`) or generated/lock files (`Cargo.lock`) — both

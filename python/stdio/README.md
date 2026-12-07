@@ -2,7 +2,7 @@
 
 Single-identity MCP server for LAVA, stdio transport. Pure standard library
 (`json`, `urllib`) — no `pip install`, Python 3.10+. Functionally identical to
-`../../go/stdio`.
+`../../.ATTIC/go/stdio`.
 
 ## Layout (TDD-friendly)
 - `lava_client.py` — `LavaClient` + pure helpers `build_url`/`format_result`.
@@ -55,7 +55,26 @@ backend while writing this doc, not a live query. Real output shape is
 identical.)
 
 ## Tools exposed
-`lava_list_jobs`, `lava_get_job`, `lava_job_logs`, `lava_submit_job`, `lava_cancel_job`,
-`lava_list_devices`, `lava_get_device`, `lava_raw_request`.
+32 tools (the `server` variant adds `lava_whoami`, 33). Tools that change the
+LAVA instance are marked with a star; every tool carries MCP annotations
+(`readOnlyHint` / `destructiveHint`) so a client can ask before running one.
+
+| Area | Tools |
+|---|---|
+| Jobs | `lava_list_jobs`, `lava_get_job`, `lava_job_definition`, `lava_job_logs`, `lava_job_suites`, `lava_job_results`, `lava_job_metadata`, `lava_jobs_queue`, `lava_jobs_stats`, `lava_validate_job`, `lava_submit_job` ★, `lava_resubmit_job` ★, `lava_cancel_job` ★ |
+| Device types | `lava_list_device_types`, `lava_get_device_type`, `lava_device_type_template`, `lava_device_type_health_check`, `lava_set_device_type_template` ★, `lava_set_device_type_health_check` ★ |
+| Devices | `lava_list_devices`, `lava_get_device`, `lava_device_dictionary`, `lava_set_device_dictionary` ★, `lava_set_device_health` ★ |
+| Workers | `lava_list_workers`, `lava_get_worker`, `lava_worker_config`, `lava_set_worker_health` ★ |
+| Other | `lava_list_tags`, `lava_get_tag`, `lava_system_info`, `lava_raw_request` ★ (any REST call) |
+
+`lava_list_jobs` filters server-side by state, health, device type, device,
+submitter and `since_hours`. `lava_jobs_stats` counts the finished jobs of
+every device over a time window (default 24 h, at most 1000 jobs) and ranks
+the devices by failure rate, with some failed job ids each.
+
+The servers also offer two MCP prompts, `devices_status` and
+`device_dictionaries_review`, and send usage `instructions` at initialize.
+Setting a template or dictionary needs the matching LAVA permission; the
+tools return LAVA's refusal as an error result.
 
 Companion docs: `../../lava-skill.md`, `../../docs/`.

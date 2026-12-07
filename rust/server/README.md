@@ -1,10 +1,10 @@
 # lava-mcp-server (Rust)
 
-Multi-tenant MCP server for LAVA, HTTP transport. Depends only on
-`serde_json` (build-time only). The HTTP server itself is a **hand-rolled
-HTTP/1.1 parser over `std::net::TcpListener`** — no web framework — and
-outbound LAVA API calls shell out to the system **`curl`** binary (see
-`../stdio/README.md` for why). **Requires `curl` on PATH at runtime.**
+Multi-tenant MCP server for LAVA, HTTP transport. Dependencies: `serde_json`
+and `ureq` (rustls). The HTTP server itself is a **hand-rolled HTTP/1.1
+parser over `std::net::TcpListener`** — no web framework — and outbound LAVA
+API calls run in-process via `ureq` (see `../stdio/README.md`): LAVA tokens
+never appear in a process argument list, and no `curl` is needed at runtime.
 
 Each caller authenticates with its own MCP bearer token, mapped to a LAVA
 user/token via `users.json`. LAVA tokens never reach the caller/model.
@@ -74,8 +74,8 @@ See `../../docker-compose.yml` for a container setup wired to this endpoint.
 ## Notes / what's intentionally not done
 - One thread per connection, no connection pooling/keep-alive, no chunked
   transfer-encoding support.
-- No hot-reload of `users.json` at runtime (the `reload()` method exists on
-  `UserStore` for future use, e.g. behind a signal handler, but nothing
-  calls it yet).
+- Limits: request bodies above 10 MiB get `413` (not read); a client that
+  stalls for 30 s on a socket read is dropped; outbound LAVA calls time out
+  after 60 s, do not follow redirects, and read at most 32 MiB of response.
 
 Companion docs: `../../lava-skill.md`, `../../docs/`.

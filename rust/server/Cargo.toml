@@ -8,6 +8,8 @@ edition = "2021"
 
 [dependencies]
 serde_json = "1"
+# In-process HTTPS client (rustls). No gzip: LAVA JSON needs none, fewer crates.
+ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [[bin]]
 name = "lava-mcp-server"

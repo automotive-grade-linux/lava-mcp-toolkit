@@ -7,6 +7,57 @@ All notable changes to this project are documented here. Format follows
 ## [Unreleased]
 
 ### Added
+- 24 tools, 32 in total in both languages: job definition, suites, results,
+  metadata, queue, validation, resubmit and per-device failure statistics
+  (`lava_jobs_stats`); device types, their template and health check;
+  device dictionary; workers and their config; tags; `lava_system_info`.
+  Write tools: set template, health check, dictionary, device and worker
+  health. The REST body field names come from LAVA's `lava_rest_app`
+  source; the write tools were not run against a live instance.
+- Every tool carries MCP annotations (read-only or destructive), so a client
+  can ask before a change. The servers send usage `instructions` and offer
+  the prompts `devices_status` and `device_dictionaries_review`.
+- Tool arguments given as numbers or booleans are accepted (Rust ignored
+  them before). Path values are percent-encoded.
+
+### Fixed
+- `lava_list_jobs` filters `device_type` and `submitter` did nothing or
+  failed on a real LAVA (`device_type` was ignored, `submitter` answered
+  400): they now map to `requested_device_type` and `submitter__username`.
+
+### Changed
+- Tools are declared as one table (`tools.py`, `tools.rs`) instead of an
+  if-chain; same table in both languages.
+- `sbom/rust.cdx.json` regenerated with cargo-cyclonedx 0.5.10 (58 components,
+  was 2). Smoke-tested both servers and the Rust stdio binary against the
+  live lava.automotivelinux.org with read-only calls: identical results.
+- Python and Rust servers are now feature-equal (checked by sending the same
+  17 requests to both: identical status codes). Python gained
+  `POST /admin/reload` (`LAVA_MCP_RELOAD_TOKEN`), 405 on wrong methods,
+  400 on non-object JSON or a bad `Content-Length`, `WWW-Authenticate` on
+  401, and a Rust-like client: no redirects (urllib would forward the
+  `Authorization` header), 60 s timeout, 32 MiB response cap, token
+  scrubbed from errors. Rust gained the per-call log line
+  (`call user=... tool=...`) and auth-reject log that the docs already
+  promised, and `WWW-Authenticate` on 401. Both servers now cap request
+  bodies at 10 MiB (413), drop clients that stall 30 s on a read, and
+  compare the reload token in constant time (Rust; Python uses
+  `hmac.compare_digest`).
+- Go and C++ ports moved to `.ATTIC/` (with their docs and SBOMs); they are
+  no longer built, tested or released. Active languages: Python, Rust.
+- Rust `stdio`/`server`: replaced the `curl` subprocess with an in-process
+  `ureq` + rustls client, so the LAVA token never appears in a process
+  argument list (`ps`). Redirects are no longer followed, requests time out
+  after 60 s, response bodies are capped at 32 MiB, and TLS uses bundled CA
+  roots instead of the system trust store.
+- Fixed a test race in `rust/server` (`handler::tests::store_with` used one
+  temp file per process, so parallel tests deleted each other's file).
+- `rust/server` Docker image no longer installs `curl`; the health check
+  uses bash `/dev/tcp`.
+- Docs corrected: test counts; `lava_whoami` returns `mcp_name`;
+  `lava-skill.md` examples match templates.
+
+### Added
 - `.github/workflows/ci.yml`: PR/push CI running every language's build +
   test suite, plus Docker/Caddy config validation, SPDX header checks, and
   template YAML validation.

@@ -11,15 +11,14 @@
 
 ## Choosing a language
 
-All four are functionally identical (same tool names, same JSON-RPC surface,
+Both are functionally identical (same tool names, same JSON-RPC surface,
 same test coverage philosophy). Pick based on your environment:
 
 | Language | Pick it when |
 |---|---|
-| **Go** | You want a single static-ish binary and don't already have Python/Rust/C++ tooling. Simplest build (`go build`), no runtime dependency beyond the binary itself. |
 | **Python** | You want to read/patch the code without a compile step, or you're deploying somewhere Python is already guaranteed (most CI images). No compile step, but the interpreter + stdlib must be present at runtime. |
-| **Rust** | You want a single compiled binary and are comfortable with `cargo`. Requires `curl` on PATH at runtime (see architecture.md). |
-| **C++** | You need to integrate into an existing C++ build system, or want the smallest possible runtime footprint. Requires `nlohmann-json` at build time and `curl` on PATH at runtime. Linux/macOS only (POSIX sockets) for the `server` variant. |
+| **Rust** | You want a single compiled binary, the Docker setup, and are comfortable with `cargo`. No runtime dependencies; HTTPS (rustls) is built in. |
+
 
 ## stdio: local registration
 
@@ -54,19 +53,21 @@ and a different key under `mcpServers`.
 3. **Run it** bound to `127.0.0.1` by default. Don't bind `0.0.0.0` directly
    to the internet — see step 4.
 4. **Put TLS + a real HTTP server in front** (nginx/caddy/Traefik) if this
-   needs to be reachable from outside localhost/a trusted LAN. None of the
-   four `server` implementations terminate TLS themselves.
+   needs to be reachable from outside localhost/a trusted LAN. Neither
+   `server` implementation terminates TLS itself.
 5. **Process supervision**: run under systemd/supervisord/your container
-   orchestrator like any other long-running service. None of the four
-   implementations daemonize themselves or write a pidfile.
-6. **Logging**: all four log one line per tool call to stderr
+   orchestrator like any other long-running service. Neither
+   implementation daemonizes themselves or write a pidfile.
+6. **Logging**: both log one line per tool call to stderr
    (`call user=<name> tool=<tool> ...`). Redirect/collect that as you would
    any other service's stderr.
-7. **Restart to rotate `users.json`** — none of the four support hot-reload
-   yet (the Rust and Go `UserStore` types both expose a `reload()` you could
-   wire to a signal handler if you need this later).
+7. **Rotating `users.json`** — both servers hot-reload it: set
+   `LAVA_MCP_RELOAD_TOKEN`, edit the file, then
+   `POST /admin/reload` with `Authorization: Bearer <reload token>` (see
+   `docs/docker.md`). Without the variable the route answers 404.
+   A malformed file returns 500 and the old mapping stays active.
 
-### Example systemd unit (Go, adjust binary path per language)
+### Example systemd unit (adjust binary path per language)
 ```ini
 [Unit]
 Description=lava-mcp-server
@@ -105,8 +106,5 @@ server {
 
 | Variant | Runtime deps |
 |---|---|
-| go/stdio, go/server | none beyond the compiled binary |
 | python/stdio, python/server | Python 3.10+ interpreter |
-| rust/stdio, rust/server | `curl` on PATH |
-| cpp/stdio | `curl` on PATH |
-| cpp/server | `curl` on PATH, POSIX sockets (Linux/macOS) |
+| rust/stdio, rust/server | none beyond the compiled binary (HTTPS via rustls, CA roots bundled) |

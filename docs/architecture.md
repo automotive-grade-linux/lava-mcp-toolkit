@@ -32,7 +32,7 @@ context:
 ```
 
 Two independent axes:
-- **Language**: Go, Python, Rust, C++ — four implementations of the same
+- **Language**: Python, Rust — two implementations of the same
   protocol and tool set, so you can pick whatever's easiest to build/deploy
   in your environment. They are not different products; they're ports.
 - **Deployment shape**: `stdio` (one process, one LAVA identity, launched
@@ -43,24 +43,27 @@ Outside the MCP layer entirely, `scripts/` gives you the same LAVA access via
 plain `curl` or the third-party `lavacli` tool — see `../lava-skill.md` for
 when to reach for which.
 
-## Why curl-subprocess in Rust/C++
+## Why an in-process HTTPS client in Rust (`ureq` + rustls)
 
-Go's `net/http` and Python's `urllib` both ship with TLS support built in.
-Rust and C++ don't have that in their standard libraries — you'd normally
-reach for a crate/library (`reqwest`+`native-tls`, `libcurl`, OpenSSL
-bindings, ...). Those pull in a lot of transitive dependencies and, on older
-toolchains, can fail to build at all (see `rust/stdio/README.md` for a
-concrete example we hit).
+Python's `urllib` has TLS built in. Rust's standard library does not, so the
+Rust `LavaClient` uses the `ureq` crate with rustls (pure-Rust TLS, bundled
+CA roots). This replaced an earlier design that shelled out to `curl`: a
+subprocess needs the LAVA token in its argument list
+(`-H "Authorization: Token ..."`), and any local user could read that with
+`ps` or `/proc/<pid>/cmdline` while the request ran. In-process, the token
+exists only in this process's memory.
 
-Instead, the Rust and C++ `LavaClient` implementations shell out to the
-system **`curl`** binary via `argv`-array subprocess calls (never a shell
-string — no injection risk from job IDs, hostnames, etc. ending up in a
-command line). This is not a hack: it's the same "direct curl" access method
-documented as a first-class option in `lava-skill.md`, just automated. The
-trade-off is an explicit runtime dependency on `curl` being on `PATH`,
-documented in each of those READMEs.
+Properties worth knowing:
+- Redirects are not followed, so the `Authorization` header can never be
+  sent to a different host.
+- Every request has a 60 s timeout; response bodies are capped at 32 MiB.
+- HTTP 4xx/5xx are returned as results, not errors; only transport failures
+  (DNS, TLS, timeout) are errors.
+- Trade-off: a larger crate tree than the old `serde_json`-only build (see
+  `sbom/README.md`), and no system TLS configuration (a private CA for
+  LAVA needs a code change, not a system trust-store entry).
 
-## Why hand-rolled HTTP servers in Rust/C++
+## Why a hand-rolled HTTP server in Rust
 
 Same reasoning in reverse: no web framework dependency, at the cost of a
 deliberately minimal HTTP/1.1 implementation (no chunked encoding, no
@@ -68,8 +71,8 @@ keep-alive pipelining, one thread per connection). This is adequate for a
 JSON-RPC-over-POST MCP transport talking to a handful of concurrent callers;
 it is not meant to face the public internet directly — put TLS termination
 and a real reverse proxy (nginx/caddy) in front for anything beyond a
-trusted LAN or localhost, exactly as the Go/Python server READMEs also
-recommend.
+trusted LAN or localhost, exactly as the Python server README also
+recommends.
 
 ## Credential flow in the `server` variant
 
@@ -78,7 +81,7 @@ MCP caller  --Authorization: Bearer <mcp_token>-->  server
                                                         │
                                               users.json lookup
                                                         │
-                                          {name, lava_url, lava_token}
+                                          {mcp_token, name, lava_url, lava_token}
                                                         │
 server --Authorization: Token <lava_token>--> LAVA instance
 ```
@@ -86,7 +89,8 @@ server --Authorization: Token <lava_token>--> LAVA instance
 The MCP token and the LAVA token are different values in different
 namespaces. The server is the only thing that ever holds both; a caller who
 knows their own MCP token cannot recover the LAVA token from any response
-(see `lava_whoami`, which deliberately returns only `name`+`lava_url`).
+(see `lava_whoami`, which deliberately returns only `mcp_name`+`lava_url`;
+`mcp_name` is the `name` field of the caller's `users.json` entry).
 Several MCP tokens can point at the same LAVA identity (shared quota/account)
 or each at a distinct one (per-person accountability) — that's a `users.json`
 authoring decision, not a code change.
